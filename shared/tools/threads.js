@@ -65,22 +65,28 @@ export function createThreadsClient({ fetchImpl, readCookie } = {}) {
   };
 
   /** Every post inside a profile feed page, flattened from its thread groups. */
-  const feedPosts = (data) => (data.threads ?? [])
-    .flatMap((thread) => thread.thread_items ?? [])
-    .map((entry) => entry.post)
-    .filter(Boolean);
+  const feedPosts = (data) => (data.threads ?? []).flatMap((thread) => (thread.thread_items ?? [])
+    .map((entry, index) => (entry.post ? { media: entry.post, index } : null))
+    .filter(Boolean));
 
   const feed = (suffix, pick) => async (cursor) => {
     const { userId } = await getSession();
     const query = cursor ? `?max_id=${encodeURIComponent(cursor)}` : '';
     const data = await request(`text_feed/${userId}/profile/${suffix}${query}`);
     return {
-      items: feedPosts(data).flatMap((media) => pick(media, userId)),
+      items: feedPosts(data).flatMap(({ media, index }) => pick(media, userId, index)),
       cursor: data.next_max_id ? String(data.next_max_id) : null,
     };
   };
 
   const isMine = (media, userId) => String(media.user?.pk ?? media.user?.id ?? '') === String(userId);
+  const isRepost = (media) => Boolean(media.text_post_app_info?.share_info?.reposted_post);
+  /** A reply says so itself; without that field, anything after the first item of a thread is one. */
+  const isReply = (media, index) => {
+    const info = media.text_post_app_info ?? {};
+    if (typeof info.is_reply === 'boolean') return info.is_reply;
+    return Boolean(info.reply_to_author) || index > 0;
+  };
 
   const sources = {
     following: userList('following'),
@@ -94,9 +100,13 @@ export function createThreadsClient({ fetchImpl, readCookie } = {}) {
       };
     },
     /** Own posts, without the reposts that the profile feed mixes in. */
-    posts: feed('', (media, userId) => (isMine(media, userId) ? [toPost(media)] : [])),
-    /** Own replies only; the feed also returns the posts they answer. */
-    replies: feed('replies/', (media, userId) => (isMine(media, userId) ? [toPost(media)] : [])),
+    posts: feed('', (media, userId, index) => (
+      isMine(media, userId) && !isRepost(media) && !isReply(media, index) ? [toPost(media)] : []
+    )),
+    /** Own replies only; the feed also returns the posts they answer, which can be the user's own. */
+    replies: feed('replies/', (media, userId, index) => (
+      isMine(media, userId) && isReply(media, index) ? [toPost(media)] : []
+    )),
     /** Reposts, identified by the original post so they can be undone. */
     reposts: feed('reposts/', (media) => {
       const original = media.text_post_app_info?.share_info?.reposted_post ?? media;

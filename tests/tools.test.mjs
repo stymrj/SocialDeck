@@ -208,15 +208,24 @@ test('threads client lists own posts and replies, and reposts by their original 
   const theirs = { pk: 20, code: 'zzz', user: { pk: 7, username: 'them' }, caption: { text: 'original' } };
   const repost = { pk: 30, user: { pk: 42, username: 'me' }, text_post_app_info: { share_info: { reposted_post: theirs } } };
   const { client, calls } = fakeThreads({
-    'text_feed/42/profile/': { body: { threads: [{ thread_items: [{ post: mine }] }, { thread_items: [{ post: theirs }] }], status: 'ok' } },
-    'text_feed/42/profile/replies/': { body: { threads: [{ thread_items: [{ post: theirs }, { post: mine }] }], status: 'ok' } },
+    'text_feed/42/profile/': { body: { threads: [{ thread_items: [{ post: mine }] }, { thread_items: [{ post: theirs }] }, { thread_items: [{ post: repost }] }], status: 'ok' } },
+    'text_feed/42/profile/replies/': {
+      body: {
+        threads: [
+          { thread_items: [{ post: theirs }, { post: mine }] },
+          // A self-reply: the parent is the user's own post and must not be offered for deletion.
+          { thread_items: [{ post: { ...mine, pk: 11 } }, { post: { ...mine, pk: 12, text_post_app_info: { is_reply: true } } }] },
+        ],
+        status: 'ok',
+      },
+    },
     'text_feed/42/profile/reposts/': { body: { threads: [{ thread_items: [{ post: repost }] }], status: 'ok' } },
   });
   const posts = await loadAll(client.sources.posts);
   assert.deepEqual(posts.map((p) => p.id), ['10']);
   assert.equal(posts[0].url, 'https://www.threads.com/@me/post/abc');
   assert.equal(posts[0].flags.media, false);
-  assert.deepEqual((await loadAll(client.sources.replies)).map((p) => p.id), ['10']);
+  assert.deepEqual((await loadAll(client.sources.replies)).map((p) => p.id), ['10', '12']);
   assert.deepEqual((await loadAll(client.sources.reposts)).map((p) => p.id), ['20']);
   assert.equal(calls[0].init.headers['X-IG-App-ID'], '238260118697367');
 });
