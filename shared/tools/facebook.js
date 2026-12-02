@@ -110,7 +110,8 @@ export async function facebookPage(command) {
       rows.push({
         button,
         item: {
-          id: link ? `url:${link}` : `text:${text.slice(0, 160)}`,
+          // Several entries can link to the same post (two comments on it), so the text is part of the id.
+          id: `${link}|${text.slice(0, 160)}`,
           url: link,
           title: text.slice(0, 140) || link,
           image: row.querySelector('img')?.src ?? '',
