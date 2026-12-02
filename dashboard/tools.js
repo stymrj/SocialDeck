@@ -1,7 +1,9 @@
 import { STORAGE_KEYS } from '../background/config.js';
 import { downloadTextFile } from '../shared/storage-service.js';
 import { showToast } from '../shared/toast.js';
-import { filterItems, itemsToCsv, PLATFORM_TOOLS, protectKey, TOOL_GROUPS } from '../shared/tools/catalog.js';
+import { filterItems, itemsToCsv, itemsToJson, PLATFORM_TOOLS, protectKey, TOOL_GROUPS } from '../shared/tools/catalog.js';
+import { createZip, mediaFileName } from '../shared/tools/extras.js';
+import { addSchedule, MAX_PER_DAY, readSchedules, updateSchedule } from '../shared/tools/schedule.js';
 import { createInstagramClient } from '../shared/tools/instagram.js';
 import { createThreadsClient } from '../shared/tools/threads.js';
 import { createFacebookClient } from '../shared/tools/facebook.js';
@@ -36,6 +38,14 @@ const descEl = document.getElementById('tool-desc');
 const untestedBadge = document.getElementById('tool-untested');
 const loadBtn = document.getElementById('tool-load-btn');
 const exportBtn = document.getElementById('tool-export-btn');
+const jsonBtn = document.getElementById('tool-json-btn');
+const inputField = document.getElementById('tool-input-field');
+const inputLabel = document.getElementById('tool-input-label');
+const toolInput = document.getElementById('tool-input');
+const noteEl = document.getElementById('tool-note');
+const runbar = document.getElementById('tool-runbar');
+const scheduleBtn = document.getElementById('tool-schedule-btn');
+const schedulesHost = document.getElementById('tool-schedules');
 const searchInput = document.getElementById('tool-search');
 const flagSelect = document.getElementById('tool-flag');
 const hideProtectedToggle = document.getElementById('tool-hide-protected');
@@ -75,6 +85,25 @@ const POST_FLAGS = [['all', 'All posts'], ['photo', 'Photos'], ['video', 'Videos
 
 const POST_FLAGS_THREADS = [['all', 'All posts'], ['text', 'Text only'], ['media', 'With media']];
 const accountChanged = () => `The ${site.label} account changed since this list was loaded. Load the list again.`;
+
+/** Tool data kept in this browser (follower snapshots), one entry per key. */
+const toolStore = {
+  async get(key) {
+    const data = await chrome.storage.local.get(STORAGE_KEYS.TOOL_DATA);
+    return data[STORAGE_KEYS.TOOL_DATA]?.[key] ?? null;
+  },
+  async set(key, value) {
+    const data = await chrome.storage.local.get(STORAGE_KEYS.TOOL_DATA);
+    await chrome.storage.local.set({ [STORAGE_KEYS.TOOL_DATA]: { ...(data[STORAGE_KEYS.TOOL_DATA] ?? {}), [key]: value } });
+  },
+};
+
+function showNote(text) {
+  noteEl.textContent = text ?? '';
+  noteEl.hidden = !text;
+}
+
+const DOWNLOAD_PACE = Object.freeze({ id: 'download', label: 'download', minMs: 300, maxMs: 900, breakEvery: 0, breakMs: 0 });
 
 const isPostTool = (tool) => ['post', 'saved item', 'reply', 'repost'].includes(tool.noun);
 
@@ -228,7 +257,19 @@ function selectTool(tool) {
   flagSelect.replaceChildren();
   const postFlags = site.id === 'threads' ? POST_FLAGS_THREADS : POST_FLAGS;
   // Facebook lists are read from the page, which shows none of these properties.
-  const flags = site.id === 'facebook' ? [['all', 'Everything']] : isPostTool(tool) ? postFlags : USER_FLAGS;
+  const flags = tool.lists ?? (site.id === 'facebook' ? [['all', 'Everything']] : isPostTool(tool) ? postFlags : USER_FLAGS);
+  inputField.hidden = !tool.input;
+  inputLabel.textContent = tool.input?.label ?? '';
+  toolInput.placeholder = tool.input?.placeholder ?? '';
+  toolInput.value = '';
+  showNote('');
+  // A tool without an action only shows and exports its list.
+  runbar.hidden = !tool.action;
+  hideProtectedToggle.closest('.switch').hidden = !tool.action;
+  paceSelect.closest('.field').hidden = tool.action === 'zip';
+  dryToggle.closest('.switch').hidden = Boolean(tool.readOnly);
+  dryToggle.checked = false;
+  riskText.hidden = !tool.action || Boolean(tool.readOnly);
   for (const [value, label] of flags) {
     const opt = document.createElement('option');
     opt.value = value;
@@ -265,8 +306,12 @@ function updateRunbar() {
   selectAll.indeterminate = !selectAll.checked && count > 0;
   selectAll.disabled = selectable.length === 0 || Boolean(state.running);
   runBtn.disabled = count === 0 || Boolean(state.running);
+  // Scheduled batches run in the background, which cannot click through a Facebook window.
+  scheduleBtn.hidden = !tool?.action || Boolean(tool.readOnly) || site.id === 'facebook';
+  scheduleBtn.disabled = count === 0 || Boolean(state.running);
   runBtn.textContent = tool ? `${dryToggle.checked ? 'Dry run' : tool.verb} ${count || ''}`.trim() : 'Run';
   exportBtn.disabled = state.items.length === 0;
+  jsonBtn.disabled = state.items.length === 0;
   loadBtn.disabled = Boolean(state.running);
 }
 
@@ -282,6 +327,7 @@ function renderRow(item) {
   check.type = 'checkbox';
   check.checked = state.selected.has(item.id);
   check.disabled = isProtected || outcome === 'done' || Boolean(state.running);
+  check.hidden = !state.tool.action;
   check.setAttribute('aria-label', `Select ${item.title}`);
   check.addEventListener('change', () => {
     if (check.checked) state.selected.add(item.id);
@@ -310,6 +356,9 @@ function renderRow(item) {
   if (item.flags?.verified) parts.push('verified');
   if (item.flags?.private) parts.push('private');
   if (item.flags?.video) parts.push('video');
+  if (item.flags?.story) parts.push('story');
+  if (item.media?.length > 1) parts.push(`${item.media.length} files`);
+  if (item.note) parts.push(item.note);
   if (item.stats?.likes != null) parts.push(`${item.stats.likes} likes`);
   sub.textContent = parts.filter(Boolean).join(' · ');
   text.append(title, sub);
@@ -320,7 +369,7 @@ function renderRow(item) {
     const pill = document.createElement('span');
     pill.className = 'status-pill';
     pill.dataset.tone = outcome === 'done' ? 'ok' : 'warn';
-    pill.textContent = outcome === 'done' ? 'Done' : 'Failed';
+    pill.textContent = outcome === 'done' ? (state.tool.doneLabel ?? 'Done') : 'Failed';
     actions.append(pill);
   }
   const protect = button(isProtected ? 'Protected' : 'Protect', {
@@ -338,7 +387,7 @@ function renderRow(item) {
     await saveProtected();
     renderList();
   });
-  actions.append(protect);
+  if (state.tool.action && !state.tool.readOnly) actions.append(protect);
   if (item.url) {
     const open = document.createElement('a');
     open.className = 'btn btn-sm btn-icon btn-ghost';
@@ -384,6 +433,7 @@ async function loadList() {
   state.shown = PAGE_SIZE;
   state.loaded = false;
   loadBtn.textContent = 'Stop loading';
+  showNote('');
   statusEl.textContent = `Loading from ${site.label}…`;
   renderList();
   try {
@@ -392,6 +442,12 @@ async function loadList() {
     const items = await tool.load(site.client, {
       signal: controller.signal,
       sleep: abortableSleep,
+      input: toolInput.value,
+      store: toolStore,
+      accountKey: `${site.id}:${userId}`,
+      onNote: (text) => {
+        if (state.tool === tool) showNote(text);
+      },
       onProgress: (count) => {
         statusEl.textContent = `Loading from ${site.label}… ${count} so far`;
       },
@@ -429,7 +485,9 @@ function askConfirm(tool, count, pace, dryRun) {
     confirmTitle.textContent = dryRun
       ? `Dry run on ${plural(count, tool.noun)}?`
       : `${tool.verb} ${plural(count, tool.noun)}?`;
-    confirmText.textContent = dryRun
+    confirmText.textContent = tool.readOnly
+      ? `This reads from ${site.label} and changes nothing on your account. Keep this tab open until it finishes.`
+      : dryRun
       ? `SocialDeck walks through the list at ${pace.label} pace without changing anything. It takes ${formatDuration(estimateDurationMs(count, pace))}.`
       : `This changes your ${site.label} account and takes ${formatDuration(estimateDurationMs(count, pace))} at ${pace.label} pace. Keep this tab open; you can stop at any time, but finished actions are not undone.`;
     confirmBtn.textContent = dryRun ? 'Start dry run' : `${tool.verb} ${count}`;
@@ -448,8 +506,8 @@ async function startRun() {
   if (!tool || state.running) return;
   const targets = state.items.filter((item) => state.selected.has(item.id) && !state.protectedIds.has(protectKey(item)));
   if (targets.length === 0) return;
-  const pace = PACE_PRESETS[paceSelect.value] ?? PACE_PRESETS.safe;
-  const dryRun = dryToggle.checked;
+  const pace = tool.action === 'zip' ? DOWNLOAD_PACE : PACE_PRESETS[paceSelect.value] ?? PACE_PRESETS.safe;
+  const dryRun = dryToggle.checked && !tool.readOnly;
   if (!(await askConfirm(tool, targets.length, pace, dryRun))) return;
 
   const controller = new AbortController();
@@ -461,7 +519,16 @@ async function startRun() {
   stopBtn.disabled = false;
   renderList();
 
-  const action = site.client.actions[tool.action];
+  const zip = tool.action === 'zip' ? createZip() : null;
+  /** Fetches every file of a post into the archive; files the CDN refuses fail the post. */
+  const archive = async (item) => {
+    for (const [index, file] of item.media.entries()) {
+      const response = await fetch(file.url, { signal: controller.signal });
+      if (!response.ok) throw new Error(`Download failed (${response.status}). The link may have expired: load the list again.`);
+      zip.add(mediaFileName(item, index, file), new Uint8Array(await response.arrayBuffer()));
+    }
+  };
+  const action = zip ? archive : site.client.actions[tool.action];
   const ownerId = state.ownerId;
   // The list belongs to the account that loaded it; never act on it as another account.
   const perform = async (item) => {
@@ -480,9 +547,10 @@ async function startRun() {
           state.outcome.set(event.item.id, 'done');
           state.selected.delete(event.item.id);
         }
+        if (event.result?.note) event.item.note = event.result.note;
         progressBar.value = event.index + 1;
         progressText.textContent = `${event.done} done · ${event.failed} failed · ${event.total - event.index - 1} left`;
-        logLine(`${dryRun ? 'Would ' + tool.verb.toLowerCase() : tool.verb} ${event.item.title}`, 'ok');
+        logLine(`${dryRun ? 'Would ' + tool.verb.toLowerCase() : tool.verb} ${event.item.title}${event.result?.note ? `: ${event.result.note}` : ''}`, 'ok');
       } else if (event.type === 'failure') {
         state.outcome.set(event.item.id, 'failed');
         progressBar.value = event.index + 1;
@@ -495,6 +563,15 @@ async function startRun() {
     },
   });
 
+  if (zip?.count) {
+    const url = URL.createObjectURL(zip.finish());
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `socialdeck-${site.id}-media-${Date.now()}.zip`;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+    logLine(`Saved ${zip.count} files in one ZIP`, 'ok');
+  }
   state.running = null;
   stopBtn.disabled = true;
   const reasonText = {
@@ -512,11 +589,96 @@ async function startRun() {
   renderList();
 }
 
+async function renderSchedules() {
+  const schedules = await readSchedules(chrome.storage.local);
+  schedulesHost.replaceChildren();
+  if (schedules.length === 0) {
+    const p = document.createElement('p');
+    p.className = 'muted-text';
+    p.textContent = 'None. Select items in a tool and press Schedule.';
+    schedulesHost.append(p);
+    return;
+  }
+  for (const schedule of schedules) {
+    const row = document.createElement('div');
+    row.className = 'stack-item';
+    const head = document.createElement('div');
+    head.className = 'stack-item-head';
+    const name = document.createElement('span');
+    name.textContent = `${PLATFORMS[schedule.platform]?.label ?? schedule.platform}: ${schedule.title}`;
+    const state = document.createElement('span');
+    state.className = 'status-pill';
+    const finished = schedule.queue.length === 0;
+    state.dataset.tone = finished ? 'ok' : schedule.paused ? 'warn' : 'info';
+    state.textContent = finished ? 'Finished' : schedule.paused ? 'Paused' : `${schedule.perDay} a day`;
+    head.append(name, state);
+    const detail = document.createElement('p');
+    detail.className = 'tnum';
+    detail.textContent = `${schedule.done} done · ${schedule.failed} failed · ${schedule.queue.length} left`;
+    const bar = document.createElement('progress');
+    bar.max = schedule.total;
+    bar.value = schedule.total - schedule.queue.length;
+    row.append(head, detail, bar);
+    if (schedule.message) {
+      const message = document.createElement('p');
+      message.className = 'muted-text';
+      message.textContent = schedule.message;
+      row.append(message);
+    }
+    const actions = document.createElement('div');
+    actions.className = 'tab-row-actions';
+    if (!finished) {
+      const toggle = button(schedule.paused ? 'Resume' : 'Pause', { variant: 'btn-sm' });
+      toggle.addEventListener('click', async () => {
+        await updateSchedule(chrome.storage.local, schedule.id, (entry) => ({ ...entry, paused: !entry.paused, message: '' }));
+        if (schedule.paused) void chrome.runtime.sendMessage({ type: 'RUN_SCHEDULES' });
+      });
+      actions.append(toggle);
+    }
+    const remove = button(finished ? 'Clear' : 'Delete', { variant: 'btn-sm btn-ghost' });
+    remove.addEventListener('click', () => updateSchedule(chrome.storage.local, schedule.id, () => null));
+    actions.append(remove);
+    row.append(actions);
+    schedulesHost.append(row);
+  }
+}
+
+async function scheduleSelection() {
+  const tool = state.tool;
+  const targets = state.items.filter((item) => state.selected.has(item.id) && !state.protectedIds.has(protectKey(item)));
+  if (!tool || targets.length === 0) return;
+  const answer = prompt(`${tool.verb} ${plural(targets.length, tool.noun)} in daily batches.\nHow many a day? (1-${MAX_PER_DAY})`, '20');
+  if (answer === null) return;
+  const perDay = Number.parseInt(answer, 10);
+  if (!(perDay >= 1 && perDay <= MAX_PER_DAY)) {
+    showToast(`Enter a number from 1 to ${MAX_PER_DAY}.`, { tone: 'error' });
+    return;
+  }
+  await addSchedule(chrome.storage.local, { platform: site.id, tool, ownerId: state.ownerId, items: targets, perDay });
+  for (const item of targets) state.selected.delete(item.id);
+  renderList();
+  void chrome.runtime.sendMessage({ type: 'RUN_SCHEDULES' });
+  showToast(`Scheduled. About ${Math.ceil(targets.length / perDay)} days at ${perDay} a day; the first batch starts now. Chrome must be open for a batch to run.`, { tone: 'success' });
+}
+
+scheduleBtn.addEventListener('click', () => {
+  void scheduleSelection();
+});
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area === 'local' && changes[STORAGE_KEYS.TOOL_SCHEDULES]) void renderSchedules();
+});
+
 loadBtn.addEventListener('click', () => {
   void loadList();
 });
 exportBtn.addEventListener('click', () => {
   downloadTextFile(`socialdeck-${state.tool.id}-${Date.now()}.csv`, itemsToCsv(visibleItems()), 'text/csv');
+});
+jsonBtn.addEventListener('click', () => {
+  downloadTextFile(`socialdeck-${state.tool.id}-${Date.now()}.json`, itemsToJson(visibleItems()));
+});
+toolInput.addEventListener('keydown', (event) => {
+  if (event.key === 'Enter') void loadList();
 });
 for (const el of [searchInput, flagSelect, hideProtectedToggle]) {
   el.addEventListener('input', () => {
@@ -611,4 +773,5 @@ document.addEventListener('DOMContentLoaded', async () => {
   }
   await selectPlatform('instagram');
   await renderHistory();
+  await renderSchedules();
 });

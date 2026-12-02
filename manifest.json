@@ -38,6 +38,7 @@
     ]
   },
   "permissions": [
+    "alarms",
     "cookies",
     "declarativeNetRequest",
     "downloads",

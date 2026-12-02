@@ -191,6 +191,10 @@
           <div class="tools-layout">
             <aside class="tool-catalog" aria-label="Tools">
               <div id="tool-catalog"></div>
+              <section class="panel tool-history" aria-labelledby="tool-schedules-title">
+                <h2 id="tool-schedules-title">Scheduled runs</h2>
+                <div class="stack-list" id="tool-schedules"></div>
+              </section>
               <section class="panel tool-history" aria-labelledby="tool-history-title">
                 <h2 id="tool-history-title">Recent runs</h2>
                 <div class="stack-list" id="tool-history"></div>
@@ -215,11 +219,17 @@
                   </div>
                   <div class="header-actions">
                     <button type="button" class="btn btn-sm" id="tool-export-btn" disabled>Export CSV</button>
+                    <button type="button" class="btn btn-sm" id="tool-json-btn" disabled>Export JSON</button>
                     <button type="button" class="btn btn-primary" id="tool-load-btn">Load list</button>
                   </div>
                 </div>
 
                 <p class="risk-note" id="tool-risk">Bulk actions are against Instagram's terms and too many too fast can get an account limited. Start with a small batch on Safe pace.</p>
+
+                <div class="field" id="tool-input-field" hidden>
+                  <label for="tool-input" id="tool-input-label"></label>
+                  <input type="text" id="tool-input" class="input" autocomplete="off" spellcheck="false">
+                </div>
 
                 <div class="tool-filters">
                   <div class="field toolbar-grow">
@@ -244,11 +254,12 @@
                   <progress id="tool-progress-bar" max="1" value="0"></progress>
                   <ul class="tool-log" id="tool-log" aria-label="Run log"></ul>
                 </div>
+                <p class="tool-note" id="tool-note" hidden></p>
                 <p class="tool-status tnum" id="tool-status" role="status">Press Load list to fetch your data from Instagram.</p>
                 <div class="tool-list" id="tool-list"></div>
                 <button type="button" class="btn btn-ghost btn-block" id="tool-more" hidden>Show more</button>
 
-                <div class="tool-runbar">
+                <div class="tool-runbar" id="tool-runbar">
                   <label class="tool-select-all">
                     <input type="checkbox" id="tool-select-all">
                     <span class="tnum" id="tool-selected-text">0 selected</span>
@@ -261,6 +272,7 @@
                     <input type="checkbox" id="tool-dry">
                     <span>Dry run</span>
                   </label>
+                  <button type="button" class="btn" id="tool-schedule-btn" title="Work through the selection in small daily batches, even with this page closed" disabled>Schedule…</button>
                   <button type="button" class="btn btn-danger" id="tool-run-btn" disabled>Run</button>
                 </div>
 

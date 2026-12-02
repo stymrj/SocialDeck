@@ -268,3 +268,20 @@
     inset-block-end: 72px;
   }
 }
+
+.tool-note {
+  padding: 10px 12px;
+  border-inline-start: 3px solid var(--info);
+  border-radius: var(--radius-sm);
+  background: var(--info-bg);
+  font-size: 0.8125rem;
+}
+
+#tool-schedules progress {
+  inline-size: 100%;
+  block-size: 6px;
+}
+
+#tool-schedules .tab-row-actions {
+  margin-block-start: 6px;
+}

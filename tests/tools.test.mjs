@@ -147,7 +147,7 @@ test('catalogue tools reference real actions, and non-followers is following min
     'friendships/42/following/?count=100': { body: { users: [{ pk: 1, username: 'a' }, { pk: 2, username: 'b' }] } },
     'friendships/42/followers/?count=100': { body: { users: [{ pk: 2, username: 'b' }, { pk: 3, username: 'c' }] } },
   });
-  for (const tool of INSTAGRAM_TOOLS) assert.equal(typeof client.actions[tool.action], 'function', tool.id);
+  for (const tool of INSTAGRAM_TOOLS) assert.ok(!tool.action || tool.action === 'zip' || typeof client.actions[tool.action] === 'function', tool.id);
   const nonFollowers = await INSTAGRAM_TOOLS.find((t) => t.id === 'ig-unfollow-non-followers').load(client, {});
   assert.deepEqual(nonFollowers.map((u) => u.title), ['a']);
   const followBack = await INSTAGRAM_TOOLS.find((t) => t.id === 'ig-follow-back').load(client, {});
@@ -235,7 +235,7 @@ test('threads client lists own posts and replies, and reposts by their original 
 
 test('threads actions post to the expected endpoints and every tool has an action', async () => {
   const { client, calls } = fakeThreads({ '*': {} });
-  for (const tool of THREADS_TOOLS) assert.equal(typeof client.actions[tool.action], 'function', tool.id);
+  for (const tool of THREADS_TOOLS) assert.ok(!tool.action || tool.action === 'zip' || typeof client.actions[tool.action] === 'function', tool.id);
   await client.actions.deletePost({ id: '10' });
   await client.actions.unrepost({ id: '20' });
   await client.actions.unfollow({ id: '7' });
@@ -374,4 +374,107 @@ test('every Facebook tool points at a real source and action', async () => {
     assert.ok(TOOL_GROUPS.includes(tool.group), tool.id);
     assert.equal(tool.confirmed, false);
   }
+});
+
+test('follower tracker saves a snapshot and reports who left and who is new', async () => {
+  const followers = { users: [{ pk: 1, username: 'a' }, { pk: 2, username: 'b' }] };
+  const { client } = fakeClient({ 'friendships/42/followers/?count=100': { body: followers } });
+  const data = {};
+  const store = { get: async (key) => data[key] ?? null, set: async (key, value) => { data[key] = value; } };
+  const notes = [];
+  const options = { store, accountKey: 'instagram:42', onNote: (text) => notes.push(text) };
+  const tracker = INSTAGRAM_TOOLS.find((t) => t.id === 'ig-tracker');
+  assert.deepEqual(await tracker.load(client, options), []);
+  assert.match(notes[0], /First snapshot saved \(2 followers\)/);
+
+  followers.users = [{ pk: 2, username: 'b' }, { pk: 3, username: 'c' }];
+  const changes = await tracker.load(client, options);
+  assert.deepEqual(changes.map((c) => [c.title, c.list]), [['a', 'lost'], ['c', 'gained']]);
+  assert.deepEqual(data['snapshot:instagram:42'].followers, [['2', 'b'], ['3', 'c']]);
+  // Earlier changes stay listed on later loads.
+  assert.equal((await tracker.load(client, options)).length, 2);
+  assert.deepEqual(filterItems(changes, { flag: 'list:lost' }).map((c) => c.title), ['a']);
+  // A stopped load would look like everyone left: it must not be saved.
+  await assert.rejects(tracker.load(client, { ...options, signal: { aborted: true } }), /stopped/);
+});
+
+test('ghost followers are followers who liked none of the recent posts; backup tags each list', async () => {
+  const { client } = fakeClient({
+    'friendships/42/followers/?count=100': { body: { users: [{ pk: 1, username: 'a' }, { pk: 2, username: 'b' }] } },
+    'friendships/42/following/?count=100': { body: { users: [{ pk: 9, username: 'z' }] } },
+    'feed/user/42/?count=33': { body: { items: [{ pk: 70, code: 'X', media_type: 1, image_versions2: { candidates: [{ url: 'https://cdn/big.jpg' }, { url: 'https://cdn/small.jpg' }] } }] } },
+    'media/70/likers/': { body: { users: [{ pk: 2, username: 'b' }] } },
+  });
+  const ghosts = await INSTAGRAM_TOOLS.find((t) => t.id === 'ig-ghosts').load(client, {});
+  assert.deepEqual(ghosts.map((u) => u.title), ['a']);
+  const backup = await INSTAGRAM_TOOLS.find((t) => t.id === 'ig-backup').load(client, {});
+  assert.deepEqual(backup.map((i) => i.list), ['followers', 'followers', 'following', 'posts']);
+  assert.match(itemsToCsv(backup).split('\r\n')[0], /"list"$/);
+  assert.deepEqual(backup[3].media, [{ url: 'https://cdn/big.jpg', video: false }]);
+});
+
+test('zip archive is readable and video links are found in page data', async () => {
+  const { createZip, crc32, extractMetaVideos, mediaFileName, dueItems, dayKey } = await import('../shared/tools/extras.js');
+  assert.equal(crc32(new TextEncoder().encode('hello')), 0x3610a686);
+  const zip = createZip();
+  assert.equal(zip.add('a.jpg', new Uint8Array([1, 2, 3])), 'a.jpg');
+  assert.equal(zip.add('a.jpg', new Uint8Array([4])), 'a-2.jpg');
+  const bytes = new Uint8Array(await zip.finish().arrayBuffer());
+  assert.deepEqual([...bytes.slice(0, 4)], [0x50, 0x4b, 3, 4]);
+  assert.equal(new DataView(bytes.buffer).getUint16(bytes.length - 22 + 10, true), 2);
+  assert.equal(mediaFileName({ id: '7', timestamp: Date.UTC(2026, 0, 2) }, 1, { url: 'https://cdn/x.mp4?y=1', video: true }), '2026-01-02_7_2.mp4');
+
+  const page = '{"code":"AbCdE1","image_versions2":{"candidates":[{"url":"https:\\/\\/cdn\\/p1.jpg"}]},"video_versions":[{"type":101,"url":"https:\\/\\/cdn\\/v1.mp4?a=1"},{"url":"https:\\/\\/cdn\\/v1-low.mp4"}]}'
+    + ' {"video_versions":[{"url":"https:\\/\\/cdn\\/v1.mp4?a=2"}]} {"video_versions":null}';
+  assert.deepEqual(extractMetaVideos(page), [{ id: 'AbCdE1', url: 'https://cdn/v1.mp4?a=1', posterUrl: 'https://cdn/p1.jpg' }]);
+
+  const now = Date.UTC(2026, 5, 1, 12);
+  const schedule = { queue: [1, 2, 3, 4], perDay: 3, day: dayKey(now), doneToday: 2 };
+  assert.deepEqual(dueItems(schedule, now), [1]);
+  assert.deepEqual(dueItems({ ...schedule, day: '2026-05-31' }, now), [1, 2, 3]);
+  assert.deepEqual(dueItems({ ...schedule, paused: true }, now), []);
+});
+
+test('scheduled runs do the daily batch, keep the rest, and pause on a fatal error', async () => {
+  const { addSchedule, readSchedules, runDueSchedules } = await import('../shared/tools/schedule.js');
+  const { FatalToolError } = await import('../shared/tools/runner.js');
+  const data = {};
+  const storage = { get: async (key) => ({ [key]: data[key] }), set: async (values) => { Object.assign(data, structuredClone(values)); } };
+  const acted = [];
+  let userId = '42';
+  let fail = null;
+  const clients = {
+    instagram: {
+      getSession: async () => ({ userId }),
+      actions: { unfollow: async (item) => { if (fail) throw fail; acted.push(item.id); } },
+    },
+  };
+  const items = ['a', 'b', 'c', 'd', 'e'].map((id) => ({ id, title: id }));
+  await addSchedule(storage, { platform: 'instagram', tool: { id: 't', title: 'Unfollow', verb: 'Unfollow', action: 'unfollow' }, ownerId: '42', items, perDay: 2 });
+  let now = Date.UTC(2026, 5, 1, 12);
+  const run = () => runDueSchedules({ storage, clients, sleep: async () => true, now: () => now, protectedIds: async () => new Set(['c']) });
+
+  await run();
+  assert.deepEqual(acted, ['a', 'b']);
+  await run(); // same day: allowance used up
+  assert.deepEqual(acted, ['a', 'b']);
+  now += 86400000;
+  await run(); // protected "c" is dropped, not acted on
+  assert.deepEqual(acted, ['a', 'b', 'd', 'e']);
+  let [schedule] = await readSchedules(storage);
+  assert.deepEqual([schedule.done, schedule.failed, schedule.queue.length], [4, 0, 0]);
+
+  await addSchedule(storage, { platform: 'instagram', tool: { id: 't', title: 'Unfollow', verb: 'Unfollow', action: 'unfollow' }, ownerId: '42', items, perDay: 5 });
+  userId = '99';
+  await run();
+  schedule = (await readSchedules(storage))[1];
+  assert.equal(schedule.paused, true);
+  assert.match(schedule.message, /different account/);
+  assert.equal(schedule.queue.length, 4); // nothing lost: "c" dropped as protected, the rest still queued
+  userId = '42';
+  fail = new FatalToolError('limited', 'rate-limited');
+  data.toolSchedules[1].paused = false;
+  await run();
+  assert.equal((await readSchedules(storage))[1].queue.length, 4);
+  assert.equal(acted.length, 4);
 });

@@ -90,15 +90,15 @@ export async function runBatch({
     onEvent({ type: 'start', item, index, total });
 
     try {
-      if (!dryRun) await perform(item);
+      const result = dryRun ? undefined : await perform(item);
       done += 1;
       consecutive = 0;
-      onEvent({ type: 'success', item, index, total, done, failed });
+      onEvent({ type: 'success', item, index, total, done, failed, result });
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Action failed.';
       failed += 1;
       consecutive += 1;
-      onEvent({ type: 'failure', item, index, total, done, failed, message });
+      onEvent({ type: 'failure', item, index, total, done, failed, message, fatal: Boolean(error?.fatal) });
       if (error?.fatal) return finish('fatal', message);
       if (consecutive >= maxConsecutiveFailures) {
         return finish('too-many-failures', `Stopped after ${consecutive} failures in a row. Last error: ${message}`);

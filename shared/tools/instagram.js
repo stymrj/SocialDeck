@@ -83,6 +83,21 @@ export function createApiSession({ name, apiRoot, appId, cookieUrls, fetchImpl, 
 }
 
 /**
+ * Full-size files of a post, one per photo or video (several for a carousel).
+ * @returns {{ url: string, video: boolean }[]}
+ */
+export function mediaFiles(media) {
+  const parts = media.carousel_media?.length ? media.carousel_media : [media];
+  return parts
+    .map((part) => {
+      const video = part.video_versions?.[0]?.url;
+      const image = part.image_versions2?.candidates?.[0]?.url;
+      return video ? { url: video, video: true } : image ? { url: image, video: false } : null;
+    })
+    .filter(Boolean);
+}
+
+/**
  * Instagram tools client.
  * @param {object} [deps]
  * @param {typeof fetch} [deps.fetchImpl]
@@ -125,8 +140,42 @@ export function createInstagramClient({ fetchImpl, readCookie } = {}) {
       timestamp,
       flags: { video: media.media_type === 2, carousel: media.media_type === 8 },
       stats: { likes: media.like_count ?? null, comments: media.comment_count ?? null },
+      media: mediaFiles(media),
     };
   };
+
+  const feedOf = (userId) => async (cursor) => {
+    const query = new URLSearchParams({ count: '33' });
+    if (cursor) query.set('max_id', cursor);
+    const data = await request(`feed/user/${userId}/?${query}`);
+    return {
+      items: (data.items ?? []).map(toPost),
+      cursor: data.more_available && data.next_max_id ? String(data.next_max_id) : null,
+    };
+  };
+
+  /** Numeric id of a profile, or the signed-in account when no username is given. */
+  async function resolveUser(username) {
+    const name = String(username ?? '').trim().replace(/^@/, '').replace(/^https?:\/\/(www\.)?instagram\.com\//, '').split(/[/?#]/)[0];
+    if (!name) return (await getSession()).userId;
+    const data = await request(`users/web_profile_info/?username=${encodeURIComponent(name)}`);
+    const id = data.data?.user?.id;
+    if (!id) throw new Error(`Could not find the Instagram profile "${name}".`);
+    return String(id);
+  }
+
+  /** Current stories of a profile, as post items. */
+  async function storiesOf(userId) {
+    const data = await request(`feed/reels_media/?reel_ids=${userId}`);
+    const reel = data.reels?.[userId] ?? data.reels_media?.[0];
+    return (reel?.items ?? []).map((media) => ({ ...toPost(media), title: 'Story', flags: { video: media.media_type === 2, story: true } }));
+  }
+
+  /** Accounts that liked a post. Instagram returns at most about a thousand. */
+  async function likersOf(mediaId) {
+    const data = await request(`media/${mediaId}/likers/`);
+    return (data.users ?? []).map(toUser);
+  }
 
   /** Page loaders: each takes a cursor (null for the first page) and returns `{ items, cursor }`. */
   const sources = {
@@ -158,13 +207,7 @@ export function createInstagramClient({ fetchImpl, readCookie } = {}) {
     },
     async posts(cursor) {
       const { userId } = await getSession();
-      const query = new URLSearchParams({ count: '33' });
-      if (cursor) query.set('max_id', cursor);
-      const data = await request(`feed/user/${userId}/?${query}`);
-      return {
-        items: (data.items ?? []).map(toPost),
-        cursor: data.more_available && data.next_max_id ? String(data.next_max_id) : null,
-      };
+      return feedOf(userId)(cursor);
     },
     async saved(cursor) {
       const query = cursor ? `?max_id=${encodeURIComponent(cursor)}` : '';
@@ -193,9 +236,17 @@ export function createInstagramClient({ fetchImpl, readCookie } = {}) {
     removeCloseFriend: (item) => post('friendships/set_besties/', { add: '[]', remove: JSON.stringify([item.id]) }),
     deletePost: (item) => post(`web/create/${item.id}/delete/`),
     unsave: (item) => post(`web/save/${item.id}/unsave/`),
+    /** Changes nothing: reports when the account last posted. */
+    async checkActivity(item) {
+      const data = await request(`feed/user/${item.id}/?count=1`);
+      const latest = Number(data.items?.[0]?.taken_at) * 1000 || 0;
+      if (!latest) return { note: item.flags?.private ? 'Private or no posts' : 'No posts' };
+      const days = Math.floor((Date.now() - latest) / 86400000);
+      return { note: days <= 0 ? 'Posted today' : `Last post ${days} day${days === 1 ? '' : 's'} ago` };
+    },
   };
 
-  return { getSession, request, sources, actions };
+  return { getSession, request, sources, actions, feedOf, resolveUser, storiesOf, likersOf };
 }
 
 /**

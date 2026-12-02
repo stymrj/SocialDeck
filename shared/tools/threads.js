@@ -1,4 +1,4 @@
-import { createApiSession } from './instagram.js';
+import { createApiSession, mediaFiles } from './instagram.js';
 
 const API_ROOT = 'https://www.threads.com/api/v1/';
 const WEB_APP_ID = '238260118697367';
@@ -53,6 +53,7 @@ export function createThreadsClient({ fetchImpl, readCookie } = {}) {
         media: Boolean(smallest) || media.media_type === 2,
       },
       stats: { likes: media.like_count ?? null, comments: media.text_post_app_info?.direct_reply_count ?? null },
+      media: mediaFiles(media),
     };
   };
 

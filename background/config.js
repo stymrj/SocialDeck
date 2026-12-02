@@ -15,6 +15,8 @@ export const STORAGE_KEYS = Object.freeze({
   PREFERENCES: 'preferences',
   TOOL_PROTECTED: 'toolProtected',
   TOOL_RUNS: 'toolRuns',
+  TOOL_DATA: 'toolData',
+  TOOL_SCHEDULES: 'toolSchedules',
 });
 
 export const DEFAULT_PREFERENCES = Object.freeze({

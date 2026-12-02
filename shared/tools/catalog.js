@@ -1,4 +1,5 @@
 import { differenceById, loadAll } from './instagram.js';
+import { diffFollowers } from './extras.js';
 
 /**
  * Items of one list that are missing from another. Both lists must be complete: a
@@ -20,6 +21,83 @@ const onlyIn = (base, other) => async (client, options = {}) => {
  * account yet, and the UI labels the tool as untested.
  */
 const all = (source) => (client, options) => loadAll(client.sources[source], options);
+
+const stopped = (options) => {
+  if (options.signal?.aborted) {
+    throw new Error('Loading was stopped before the lists were read in full, so the result would be wrong. Load again and let it finish.');
+  }
+};
+const quiet = (options) => ({ ...options, onProgress: undefined });
+
+/**
+ * Follower changes since the last time this tool ran. Keeps one compact snapshot
+ * (`[id, username]` pairs) and a log of changes per account in `options.store`.
+ */
+const tracker = (profileUrl) => async (client, options = {}) => {
+  const followers = await loadAll(client.sources.followers, options);
+  stopped(options);
+  const key = `snapshot:${options.accountKey}`;
+  const saved = (await options.store.get(key)) ?? { followers: null, events: [] };
+  const { lost, gained } = diffFollowers(saved.followers, followers);
+  const at = Date.now();
+  const events = [
+    ...lost.map(([id, name]) => ({ id, name, type: 'lost', at })),
+    ...gained.map(([id, name]) => ({ id, name, type: 'gained', at })),
+    ...saved.events,
+  ].slice(0, 2000);
+  await options.store.set(key, { at, followers: followers.map((item) => [item.id, item.title]), events });
+  options.onNote?.(saved.followers
+    ? `Compared with your snapshot from ${new Date(saved.at).toLocaleString()}: ${lost.length} unfollowed you, ${gained.length} new.`
+    : `First snapshot saved (${followers.length} followers). Load again later to see who unfollowed you.`);
+  return events.map((event) => ({
+    id: `${event.type}:${event.id}:${event.at}`,
+    kind: 'user',
+    title: event.name,
+    subtitle: `${event.type === 'lost' ? 'Unfollowed you' : 'New follower'} · seen ${new Date(event.at).toLocaleDateString()}`,
+    image: '',
+    url: profileUrl(event.name),
+    list: event.type,
+  }));
+};
+const TRACKER_LISTS = [['all', 'All changes'], ['list:lost', 'Unfollowed you'], ['list:gained', 'New followers']];
+
+/** Followers, following and posts in one list, for a single export. */
+const backup = async (client, options = {}) => {
+  const lists = {};
+  for (const name of ['followers', 'following', 'posts']) {
+    lists[name] = await loadAll(client.sources[name], name === 'followers' ? options : quiet(options));
+  }
+  return Object.entries(lists).flatMap(([name, items]) => items.map((item) => ({ ...item, id: `${name}:${item.id}`, list: name })));
+};
+const BACKUP_LISTS = [['all', 'Everything'], ['list:followers', 'Followers'], ['list:following', 'Following'], ['list:posts', 'Posts']];
+
+/** Followers who liked none of the most recent posts. */
+const ghosts = async (client, options = {}) => {
+  const followers = await loadAll(client.sources.followers, options);
+  const posts = await loadAll(client.sources.posts, { ...quiet(options), maxPages: 1 });
+  stopped(options);
+  const active = new Set();
+  for (const post of posts.slice(0, 12)) {
+    for (const user of await client.likersOf(post.id)) active.add(user.id);
+    if (!(await (options.sleep ?? (async () => true))(700, options.signal))) stopped({ signal: { aborted: true } });
+  }
+  options.onNote?.(`Checked the likes on your ${Math.min(posts.length, 12)} most recent posts. Instagram lists at most about 1,000 likes per post, so on very popular posts some active followers can show up here.`);
+  return followers.filter((item) => !active.has(item.id));
+};
+
+/** Posts and current stories of a profile, with their full-size files. */
+const profileMedia = async (client, options = {}) => {
+  const userId = await client.resolveUser(options.input);
+  const posts = await loadAll(client.feedOf(userId), options);
+  let stories = [];
+  try {
+    stories = await client.storiesOf(userId);
+  } catch {
+    options.onNote?.('Stories could not be read; posts are listed.');
+  }
+  return [...stories, ...posts].filter((item) => item.media?.length);
+};
+const withMedia = (source) => async (client, options) => (await loadAll(client.sources[source], options)).filter((item) => item.media?.length);
 
 export const INSTAGRAM_TOOLS = Object.freeze([
   {
@@ -172,6 +250,61 @@ export const INSTAGRAM_TOOLS = Object.freeze([
     verb: 'Remove',
     noun: 'close friend',
   },
+  {
+    id: 'ig-tracker',
+    group: 'Insights',
+    title: 'Follower tracker',
+    desc: 'Saves a snapshot of your followers each time and shows who unfollowed you and who is new since the last one.',
+    load: tracker((name) => `https://www.instagram.com/${name}/`),
+    action: null,
+    noun: 'change',
+    lists: TRACKER_LISTS,
+  },
+  {
+    id: 'ig-ghosts',
+    group: 'Insights',
+    title: 'Ghost followers',
+    desc: 'Followers who liked none of your 12 most recent posts. Remove the ones you pick.',
+    load: ghosts,
+    action: 'removeFollower',
+    verb: 'Remove',
+    noun: 'follower',
+  },
+  {
+    id: 'ig-inactive',
+    group: 'Insights',
+    title: 'Inactive accounts',
+    desc: 'Check when the accounts you follow last posted. Changes nothing on your account.',
+    load: all('following'),
+    action: 'checkActivity',
+    verb: 'Check',
+    noun: 'account',
+    readOnly: true,
+    doneLabel: 'Checked',
+  },
+  {
+    id: 'ig-backup',
+    group: 'Backup & downloads',
+    title: 'Back up account lists',
+    desc: 'Load your followers, following and posts together and export them as CSV or JSON.',
+    load: backup,
+    action: null,
+    noun: 'entry',
+    lists: BACKUP_LISTS,
+  },
+  {
+    id: 'ig-download',
+    group: 'Backup & downloads',
+    title: 'Download profile media',
+    desc: 'All photos, videos, reels and current stories of a profile in one ZIP file.',
+    load: profileMedia,
+    action: 'zip',
+    verb: 'Download',
+    noun: 'post',
+    readOnly: true,
+    doneLabel: 'Saved',
+    input: { label: 'Profile', placeholder: '@username or profile link (empty = your own)' },
+  },
 ].map((tool) => Object.freeze({ platform: 'instagram', confirmed: false, ...tool })));
 
 export const THREADS_TOOLS = Object.freeze([
@@ -305,6 +438,38 @@ export const THREADS_TOOLS = Object.freeze([
     verb: 'Unblock',
     noun: 'account',
   },
+  {
+    id: 'th-tracker',
+    group: 'Insights',
+    title: 'Follower tracker',
+    desc: 'Saves a snapshot of your followers each time and shows who unfollowed you and who is new since the last one.',
+    load: tracker((name) => `https://www.threads.com/@${name}`),
+    action: null,
+    noun: 'change',
+    lists: TRACKER_LISTS,
+  },
+  {
+    id: 'th-backup',
+    group: 'Backup & downloads',
+    title: 'Back up account lists',
+    desc: 'Load your followers, following and posts together and export them as CSV or JSON.',
+    load: backup,
+    action: null,
+    noun: 'entry',
+    lists: BACKUP_LISTS,
+  },
+  {
+    id: 'th-download',
+    group: 'Backup & downloads',
+    title: 'Download post media',
+    desc: 'The photos and videos of your own posts in one ZIP file.',
+    load: withMedia('posts'),
+    action: 'zip',
+    verb: 'Download',
+    noun: 'post',
+    readOnly: true,
+    doneLabel: 'Saved',
+  },
 ].map((tool) => Object.freeze({ platform: 'threads', confirmed: false, ...tool })));
 
 export const FACEBOOK_TOOLS = Object.freeze([
@@ -392,7 +557,7 @@ export const FACEBOOK_TOOLS = Object.freeze([
 
 export const PLATFORM_TOOLS = Object.freeze({ instagram: INSTAGRAM_TOOLS, threads: THREADS_TOOLS, facebook: FACEBOOK_TOOLS });
 
-export const TOOL_GROUPS = Object.freeze(['Friends', 'Following', 'Followers', 'Groups', 'Posts', 'Activity', 'Lists']);
+export const TOOL_GROUPS = Object.freeze(['Friends', 'Following', 'Followers', 'Groups', 'Posts', 'Activity', 'Lists', 'Insights', 'Backup & downloads']);
 
 /** The key an item is protected under: a stable one when its id can change. */
 export const protectKey = (item) => item.protectKey ?? item.id;
@@ -407,6 +572,7 @@ export function filterItems(items, { query = '', flag = 'all', from = 0, to = 0,
   return items.filter((item) => {
     if (hideProtected && protectedIds?.has(protectKey(item))) return false;
     if (needle && !`${item.title} ${item.subtitle}`.toLowerCase().includes(needle)) return false;
+    if (flag.startsWith('list:') && item.list !== flag.slice(5)) return false;
     if (flag === 'verified' && !item.flags?.verified) return false;
     if (flag === 'not-verified' && item.flags?.verified) return false;
     if (flag === 'private' && !item.flags?.private) return false;
@@ -429,9 +595,15 @@ function csvCell(value) {
 }
 
 export function itemsToCsv(items) {
-  const rows = [['id', 'title', 'subtitle', 'url']];
-  for (const item of items) rows.push([item.id, item.title, item.subtitle, item.url]);
+  const listed = items.some((item) => item.list);
+  const rows = [['id', 'title', 'subtitle', 'url', ...(listed ? ['list'] : [])]];
+  for (const item of items) rows.push([item.id, item.title, item.subtitle, item.url, ...(listed ? [item.list ?? ''] : [])]);
   return rows
     .map((cols) => cols.map(csvCell).join(','))
     .join('\r\n');
+}
+
+/** Loaded items as JSON, without the display-only fields. */
+export function itemsToJson(items) {
+  return JSON.stringify(items.map(({ image, kind, protectKey: key, ...rest }) => rest), null, 2);
 }

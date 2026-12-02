@@ -1,11 +1,33 @@
 import { DEFAULT_PREFERENCES, DEFAULT_TEMPLATES, STORAGE_KEYS } from './config.js';
 import { handleHttpStream } from './http-stream.js';
 import { handleInternalMessage } from './message-router.js';
+import { createInstagramClient } from '../shared/tools/instagram.js';
+import { createThreadsClient } from '../shared/tools/threads.js';
+import { runDueSchedules, SCHEDULE_ALARM } from '../shared/tools/schedule.js';
+
+/** Scheduled batches run here so they continue with the dashboard closed. */
+const scheduleClients = { instagram: createInstagramClient(), threads: createThreadsClient() };
+function runSchedules() {
+  return runDueSchedules({
+    storage: chrome.storage.local,
+    clients: scheduleClients,
+    protectedIds: async (platform) => {
+      const data = await chrome.storage.local.get(STORAGE_KEYS.TOOL_PROTECTED);
+      return new Set(data[STORAGE_KEYS.TOOL_PROTECTED]?.[platform] ?? []);
+    },
+  });
+}
+const ensureAlarm = () => chrome.alarms.create(SCHEDULE_ALARM, { periodInMinutes: 30, delayInMinutes: 1 });
+chrome.runtime.onStartup.addListener(ensureAlarm);
+chrome.alarms.onAlarm.addListener((alarm) => {
+  if (alarm.name === SCHEDULE_ALARM) void runSchedules();
+});
 
 // Synchronous top-level event listener registration (MV3 service worker requirement)
 
 chrome.runtime.onInstalled.addListener(async (details) => {
   if (details.reason !== 'install' && details.reason !== 'update') return;
+  ensureAlarm();
   const existing = await chrome.storage.local.get([
     STORAGE_KEYS.LIBRARY,
     STORAGE_KEYS.DRAFTS,
@@ -38,6 +60,11 @@ chrome.commands.onCommand.addListener((command, tab) => {
 });
 
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+  if (message?.type === 'RUN_SCHEDULES') {
+    void runSchedules();
+    sendResponse({ ok: true });
+    return false;
+  }
   (async () => {
     try {
       const response = await handleInternalMessage(message, sender);
