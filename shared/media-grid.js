@@ -33,7 +33,8 @@ export async function saveMedia(media, snapshot, { silent = false } = {}) {
     platform: snapshot.platform,
     kind: media.kind,
     title: media.alt || snapshot.title,
-    url: media.postUrl && media.isBlobStream ? media.postUrl : media.url,
+    // Stream placeholders and signed CDN files stop working; the post link does not.
+    url: media.postUrl && (media.isBlobStream || media.source === 'page-data') ? media.postUrl : media.url,
     previewUrl: previewOf(media),
   });
   if (!silent) {
