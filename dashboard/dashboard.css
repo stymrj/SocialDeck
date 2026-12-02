@@ -716,8 +716,10 @@ body {
 }
 
 /* Workspace look: dark teal sidebar with grouped sections, teal banner, white cards with coloured icon tiles. */
-.app-shell {
-  grid-template-columns: 264px minmax(0, 1fr);
+@media (min-width: 981px) {
+  .app-shell {
+    grid-template-columns: 264px minmax(0, 1fr);
+  }
 }
 
 .sidebar {
@@ -1035,6 +1037,11 @@ body {
 
   .stat-grid {
     margin-inline: 8px;
+  }
+
+  .stat-top {
+    flex-direction: column;
+    gap: 8px;
   }
 }
 
