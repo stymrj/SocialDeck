@@ -1,5 +1,6 @@
 import {
   detectPlatformFromUrl,
+  normalizeSocialInput,
   PLATFORM_META,
   SOCIAL_TAB_PATTERNS,
   parseAllowedTargetUrl,
@@ -8,6 +9,8 @@ import {
 import { MESSAGE_TYPES, STORAGE_KEYS } from './config.js';
 import { getSessionStatuses } from './session-service.js';
 import { extractPageSnapshot } from './page-inspector.js';
+
+export { normalizeSocialInput };
 
 /**
  * Routes internal extension runtime messages from Popup, Side Panel, and Dashboard.
@@ -236,22 +239,6 @@ function tabUrlKey(url) {
   } catch {
     return String(url ?? '');
   }
-}
-
-/**
- * Turns "@name", "instagram.com/name" or a full link into an https URL.
- * A bare @username opens on the platform passed alongside it (Instagram by default).
- */
-export function normalizeSocialInput(raw, platform = 'instagram') {
-  const text = String(raw ?? '').trim();
-  if (!text) return '';
-  if (/^https?:\/\//i.test(text)) return text.replace(/^http:/i, 'https:');
-  if (/^@?[\w.]{1,40}$/.test(text)) {
-    const handle = text.replace(/^@/, '');
-    const home = (PLATFORM_META[platform] ?? PLATFORM_META.instagram).homeUrl;
-    return platform === 'threads' ? `${home}@${handle}` : `${home}${handle}`;
-  }
-  return `https://${text.replace(/^\/+/, '')}`;
 }
 
 async function scanTab(targetTab, message, deps) {

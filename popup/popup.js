@@ -1,5 +1,5 @@
 import { MESSAGE_TYPES } from '../background/config.js';
-import { detectPlatformFromUrl, PLATFORM_META } from '../shared/platform-utils.js';
+import { detectPlatformFromUrl, PLATFORM_META, resolveSocialTarget } from '../shared/platform-utils.js';
 import { getPreferences, setPreferences } from '../shared/storage-service.js';
 import { button, icon, initTheme, openAndScan, platformMark, scanTab, withBusy } from '../shared/ui.js';
 
@@ -183,14 +183,18 @@ document.getElementById('url-form').addEventListener('submit', async (event) => 
     input.focus();
     return;
   }
-  openSidePanelNow();
-  const res = await openAndScan({ url: value, deep: deepToggle.checked });
-  // Reached only when the popup stayed open, i.e. the link was rejected.
-  if (res && !res.ok) {
+  // Validate before opening the side panel: opening it dismisses the popup,
+  // which would hide the error.
+  const target = resolveSocialTarget(value);
+  if (!target) {
     activeTabPill.dataset.tone = 'warn';
     activeTabPill.textContent = 'Check the link';
-    activeTabInfo.textContent = res.error;
+    activeTabInfo.textContent = 'Enter a Facebook, Instagram, or Threads link or @username.';
+    input.select();
+    return;
   }
+  openSidePanelNow();
+  void openAndScan({ url: target.url, deep: deepToggle.checked });
 });
 
 deepToggle.addEventListener('change', () => {

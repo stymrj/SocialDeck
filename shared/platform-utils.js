@@ -225,3 +225,29 @@ export function sanitizeFilename(name, fallback = 'asset') {
     .slice(0, 80);
   return cleaned || fallback;
 }
+
+/**
+ * Turns "@name", "instagram.com/name" or a full link into an https URL.
+ * A bare @username opens on the platform passed alongside it (Instagram by default).
+ */
+export function normalizeSocialInput(raw, platform = 'instagram') {
+  const text = String(raw ?? '').trim();
+  if (!text) return '';
+  if (/^https?:\/\//i.test(text)) return text.replace(/^http:/i, 'https:');
+  if (/^@?[\w.]{1,40}$/.test(text)) {
+    const handle = text.replace(/^@/, '');
+    const home = (PLATFORM_META[platform] ?? PLATFORM_META.instagram).homeUrl;
+    return platform === 'threads' ? `${home}@${handle}` : `${home}${handle}`;
+  }
+  return `https://${text.replace(/^\/+/, '')}`;
+}
+
+/**
+ * Resolves user input (link, bare host or @username) to a supported social URL.
+ * @returns {{ url: string, platform: string } | null}
+ */
+export function resolveSocialTarget(raw, platform) {
+  const parsed = parseAllowedTargetUrl(normalizeSocialInput(raw, platform));
+  const detected = detectPlatformFromUrl(parsed?.href);
+  return parsed && detected ? { url: parsed.href, platform: detected } : null;
+}
