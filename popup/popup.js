@@ -46,10 +46,11 @@ async function loadState() {
 
 /** Opens (or switches to) the platform, shows the side panel and scans the page. */
 function launch(platform) {
-  openSidePanelNow();
-  // The popup closes as soon as the new tab takes focus; the background worker finishes
+  // Send the request first: opening the side panel (or the new tab taking focus) can
+  // dismiss the popup before a later message leaves it. The background worker finishes
   // the scan and the side panel picks up the result from storage.
   void openAndScan({ platform, deep: deepToggle.checked });
+  openSidePanelNow();
 }
 
 function renderSessions(sessions) {
@@ -164,8 +165,9 @@ openSidepanelBtn.addEventListener('click', () => {
 
 scanTabBtn.addEventListener('click', async () => {
   if (!activeTabState?.id) return;
+  const pending = scanTab(activeTabState.id, { deep: deepToggle.checked });
   openSidePanelNow();
-  const res = await withBusy(scanTabBtn, 'Scanning…', () => scanTab(activeTabState.id, { deep: deepToggle.checked }));
+  const res = await withBusy(scanTabBtn, 'Scanning…', () => pending);
   if (res?.ok) {
     window.close();
     return;
@@ -193,8 +195,8 @@ document.getElementById('url-form').addEventListener('submit', async (event) => 
     input.select();
     return;
   }
-  openSidePanelNow();
   void openAndScan({ url: target.url, deep: deepToggle.checked });
+  openSidePanelNow();
 });
 
 deepToggle.addEventListener('change', () => {
