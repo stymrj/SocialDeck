@@ -576,6 +576,20 @@ platformTabs.addEventListener('click', (event) => {
   void selectPlatform(tab.dataset.platform);
 });
 
+platformTabs.addEventListener('keydown', (event) => {
+  if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+  const tabs = [...platformTabs.querySelectorAll("[role='tab']:not(:disabled)")];
+  const index = tabs.indexOf(document.activeElement);
+  if (index < 0) return;
+  event.preventDefault();
+  const step = event.key === 'ArrowRight' ? 1 : -1;
+  const next = event.key === 'Home' ? tabs[0]
+    : event.key === 'End' ? tabs[tabs.length - 1]
+      : tabs[(index + step + tabs.length) % tabs.length];
+  next.focus();
+  if (next.dataset.platform !== site.id) void selectPlatform(next.dataset.platform);
+});
+
 document.addEventListener('DOMContentLoaded', async () => {
   for (const preset of Object.values(PACE_PRESETS)) {
     const opt = document.createElement('option');
