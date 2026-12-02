@@ -4,6 +4,7 @@ import { showToast } from '../shared/toast.js';
 import { filterItems, itemsToCsv, PLATFORM_TOOLS, TOOL_GROUPS } from '../shared/tools/catalog.js';
 import { createInstagramClient } from '../shared/tools/instagram.js';
 import { createThreadsClient } from '../shared/tools/threads.js';
+import { createFacebookClient } from '../shared/tools/facebook.js';
 import { abortableSleep, estimateDurationMs, FatalToolError, PACE_PRESETS, runBatch } from '../shared/tools/runner.js';
 import { button, icon, openAndScan, platformMark, relativeTime } from '../shared/ui.js';
 
@@ -11,6 +12,13 @@ const PAGE_SIZE = 200;
 const PLATFORMS = {
   instagram: { id: 'instagram', label: 'Instagram', client: createInstagramClient(), cookieDomains: ['instagram.com'] },
   threads: { id: 'threads', label: 'Threads', client: createThreadsClient(), cookieDomains: ['threads.com', 'threads.net'] },
+  facebook: {
+    id: 'facebook',
+    label: 'Facebook',
+    client: createFacebookClient(),
+    cookieDomains: ['facebook.com'],
+    note: ' These tools click the buttons in a separate Facebook window: keep it open and visible, and set Facebook to English.',
+  },
 };
 let site = PLATFORMS.instagram;
 
@@ -219,7 +227,9 @@ function selectTool(tool) {
   searchInput.value = '';
   flagSelect.replaceChildren();
   const postFlags = site.id === 'threads' ? POST_FLAGS_THREADS : POST_FLAGS;
-  for (const [value, label] of isPostTool(tool) ? postFlags : USER_FLAGS) {
+  // Facebook lists are read from the page, which shows none of these properties.
+  const flags = site.id === 'facebook' ? [['all', 'Everything']] : isPostTool(tool) ? postFlags : USER_FLAGS;
+  for (const [value, label] of flags) {
     const opt = document.createElement('option');
     opt.value = value;
     opt.textContent = label;
@@ -540,7 +550,7 @@ window.addEventListener('beforeunload', (event) => {
 });
 chrome.cookies.onChanged.addListener((change) => {
   const mine = site.cookieDomains.some((domain) => change.cookie.domain.endsWith(domain));
-  if (mine && ['sessionid', 'ds_user_id'].includes(change.cookie.name)) void renderAccount();
+  if (mine && ['sessionid', 'ds_user_id', 'c_user'].includes(change.cookie.name)) void renderAccount();
 });
 
 async function selectPlatform(id) {
@@ -564,7 +574,7 @@ async function selectPlatform(id) {
   panel.hidden = true;
   emptyState.hidden = false;
   emptyArt.replaceChildren(platformMark(id, 30));
-  riskText.textContent = `Bulk actions are against the ${site.label} terms and too many too fast can get an account limited. Start with a small batch on Safe pace.`;
+  riskText.textContent = `Bulk actions are against the ${site.label} terms and too many too fast can get an account limited. Start with a small batch on Safe pace.${site.note ?? ''}`;
   await loadProtected();
   renderCatalog();
   await renderAccount();

@@ -307,9 +307,92 @@ export const THREADS_TOOLS = Object.freeze([
   },
 ].map((tool) => Object.freeze({ platform: 'threads', confirmed: false, ...tool })));
 
-export const PLATFORM_TOOLS = Object.freeze({ instagram: INSTAGRAM_TOOLS, threads: THREADS_TOOLS });
+export const FACEBOOK_TOOLS = Object.freeze([
+  {
+    id: 'fb-unfriend',
+    group: 'Friends',
+    title: 'Unfriend',
+    desc: 'See your friends list and unfriend in bulk.',
+    load: all('friends'),
+    action: 'unfriend',
+    verb: 'Unfriend',
+    noun: 'friend',
+  },
+  {
+    id: 'fb-unfollow-friends',
+    group: 'Friends',
+    title: 'Unfollow friends',
+    desc: 'Stop seeing posts from chosen friends while staying friends.',
+    load: all('friends'),
+    action: 'unfollow',
+    verb: 'Unfollow',
+    noun: 'friend',
+  },
+  {
+    id: 'fb-unfollow',
+    group: 'Following',
+    title: 'Unfollow pages and people',
+    desc: 'Review the pages and people you follow and unfollow them.',
+    load: all('following'),
+    action: 'unfollow',
+    verb: 'Unfollow',
+    noun: 'account',
+  },
+  {
+    id: 'fb-leave-groups',
+    group: 'Groups',
+    title: 'Leave groups',
+    desc: 'See the groups you joined and leave them in bulk.',
+    load: all('groups'),
+    action: 'leaveGroup',
+    verb: 'Leave',
+    noun: 'group',
+  },
+  {
+    id: 'fb-delete-posts',
+    group: 'Posts',
+    title: 'Delete posts',
+    desc: 'Move your posts, photos and videos to the trash from the activity log.',
+    load: all('posts'),
+    action: 'deletePost',
+    verb: 'Delete',
+    noun: 'post',
+  },
+  {
+    id: 'fb-remove-likes',
+    group: 'Activity',
+    title: 'Remove likes and reactions',
+    desc: 'Go through your activity log and unlike posts you reacted to.',
+    load: all('likes'),
+    action: 'unlike',
+    verb: 'Unlike',
+    noun: 'like',
+  },
+  {
+    id: 'fb-delete-comments',
+    group: 'Activity',
+    title: 'Delete comments',
+    desc: 'Delete comments you wrote, straight from the activity log.',
+    load: all('comments'),
+    action: 'deleteComment',
+    verb: 'Delete',
+    noun: 'comment',
+  },
+  {
+    id: 'fb-remove-tags',
+    group: 'Activity',
+    title: 'Remove tags',
+    desc: "Remove tags of you from other people's posts.",
+    load: all('tags'),
+    action: 'removeTag',
+    verb: 'Untag',
+    noun: 'tag',
+  },
+].map((tool) => Object.freeze({ platform: 'facebook', confirmed: false, ...tool })));
 
-export const TOOL_GROUPS = Object.freeze(['Following', 'Followers', 'Posts', 'Lists']);
+export const PLATFORM_TOOLS = Object.freeze({ instagram: INSTAGRAM_TOOLS, threads: THREADS_TOOLS, facebook: FACEBOOK_TOOLS });
+
+export const TOOL_GROUPS = Object.freeze(['Friends', 'Following', 'Followers', 'Groups', 'Posts', 'Activity', 'Lists']);
 
 /**
  * Filters loaded items by text and by the chips the tool view offers.

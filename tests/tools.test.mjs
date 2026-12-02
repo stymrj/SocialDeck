@@ -278,3 +278,88 @@ test('extractFacebookVideos finds complete MP4 files and prefers HD', async () =
     ['666', '666.jpg'],
   ]);
 });
+
+test('Facebook client reads a list by scrolling and stops when nothing new appears', async () => {
+  const { createFacebookClient } = await import('../shared/tools/facebook.js');
+  const pages = [
+    [{ id: 'a', title: 'Ann', url: 'https://www.facebook.com/a', image: '' }],
+    [{ id: 'a', title: 'Ann', url: 'https://www.facebook.com/a', image: '' }, { id: 'b', title: 'Bob', url: 'https://www.facebook.com/b', image: '' }],
+  ];
+  const commands = [];
+  const opened = [];
+  const client = createFacebookClient({
+    readCookie: async () => '1000',
+    sleep: async () => {},
+    windowsApi: { create: async (props) => { opened.push(props); return { tabs: [{ id: 5 }] }; } },
+    tabsApi: {
+      get: async () => ({ id: 5, status: 'complete', url: 'https://www.facebook.com/me/friends' }),
+      update: async () => { throw new Error('should not navigate'); },
+    },
+    scriptingApi: {
+      executeScript: async ({ target, args }) => {
+        assert.equal(target.tabId, 5);
+        commands.push(args[0]);
+        return [{ result: { ok: true, items: pages[Math.min(commands.length - 1, pages.length - 1)] } }];
+      },
+    },
+  });
+  const friends = await loadAll(client.sources.friends);
+  assert.deepEqual(friends.map((f) => [f.id, f.title, f.kind]), [['a', 'Ann', 'user'], ['b', 'Bob', 'user']]);
+  assert.equal(opened.length, 1);
+  assert.equal(opened[0].url, 'https://www.facebook.com/me/friends');
+  assert.equal(opened[0].focused, false);
+  assert.deepEqual(commands.map((c) => c.scroll), [false, true, true, true, true]);
+});
+
+test('Facebook client actions open the right page, send the button steps and map failures', async () => {
+  const { createFacebookClient } = await import('../shared/tools/facebook.js');
+  const visits = [];
+  const commands = [];
+  let cookie = '1000';
+  let result = { ok: true };
+  const client = createFacebookClient({
+    readCookie: async () => cookie,
+    sleep: async () => {},
+    windowsApi: { create: async ({ url }) => { visits.push(url); return { tabs: [{ id: 5 }] }; } },
+    tabsApi: {
+      get: async () => ({ id: 5, status: 'complete', url: 'https://www.facebook.com/' }),
+      update: async (_id, { url }) => { visits.push(url); },
+    },
+    scriptingApi: { executeScript: async ({ args }) => { commands.push(args[0]); return [{ result }]; } },
+  });
+
+  await client.actions.unfriend({ id: 'a', url: 'https://www.facebook.com/a' });
+  assert.deepEqual(visits, ['https://www.facebook.com/a']);
+  assert.deepEqual(commands[0].steps.map((s) => [s.scope, s.labels[0]]), [['page', 'Friends'], ['menu', 'Unfriend'], ['dialog', 'Confirm']]);
+
+  // Activity-log actions stay on the list page between items.
+  const listUrl = 'https://www.facebook.com/me/allactivity?x=1';
+  await client.actions.deletePost({ id: 'url:p1', listUrl });
+  await client.actions.deletePost({ id: 'url:p2', listUrl });
+  assert.deepEqual(visits, ['https://www.facebook.com/a', listUrl]);
+  assert.deepEqual(commands[2].steps[0], { type: 'row', key: 'url:p2' });
+  assert.equal(commands[2].steps[2].optional, true);
+
+  result = { ok: false, error: 'Could not find the "Joined" button.' };
+  await assert.rejects(client.actions.leaveGroup({ id: 'g', url: 'https://www.facebook.com/groups/g/' }), (error) => !error.fatal && /Joined/.test(error.message));
+  result = { ok: false, fatal: 'rate-limited' };
+  await assert.rejects(client.actions.unfollow({ id: 'a', url: 'https://www.facebook.com/a' }), (error) => error.fatal && error.code === 'rate-limited');
+  result = null;
+  await assert.rejects(client.actions.unfollow({ id: 'a', url: 'https://www.facebook.com/a' }), /helper window/);
+
+  cookie = null;
+  await assert.rejects(client.getSession(), (error) => error.fatal && error.code === 'signed-out');
+  await assert.rejects(client.actions.unfriend({ id: 'a', url: 'https://www.facebook.com/a' }), (error) => error.code === 'signed-out');
+});
+
+test('every Facebook tool points at a real source and action', async () => {
+  const { createFacebookClient } = await import('../shared/tools/facebook.js');
+  const { FACEBOOK_TOOLS, TOOL_GROUPS } = await import('../shared/tools/catalog.js');
+  const client = createFacebookClient({ readCookie: async () => '1' });
+  assert.equal(FACEBOOK_TOOLS.length, 8);
+  for (const tool of FACEBOOK_TOOLS) {
+    assert.equal(typeof client.actions[tool.action], 'function', tool.id);
+    assert.ok(TOOL_GROUPS.includes(tool.group), tool.id);
+    assert.equal(tool.confirmed, false);
+  }
+});

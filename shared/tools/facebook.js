@@ -1,0 +1,367 @@
+import { FatalToolError } from './runner.js';
+
+const ROOT = 'https://www.facebook.com';
+
+/**
+ * Runs inside a Facebook tab. Self-contained: it is injected with
+ * `chrome.scripting.executeScript`, so it cannot use anything from this module.
+ *
+ * It only does what a person could do on the page: read the visible list, scroll, and
+ * click buttons by their visible name. It sends no requests of its own.
+ *
+ * @param {{ type: 'collect', kind: 'people' | 'groups' | 'activity', scroll?: boolean }
+ *   | { type: 'act', steps: object[] }} command
+ */
+export async function facebookPage(command) {
+  const wait = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
+  const norm = (text) => String(text ?? '').replace(/\s+/g, ' ').trim();
+  const visible = (el) => el.getClientRects().length > 0;
+  const main = () => document.querySelector('[role="main"]') ?? document.body;
+
+  if (/^\/(login|recover)/.test(location.pathname) || document.querySelector('#login_form, input[name="pass"]')) {
+    return { ok: false, fatal: 'signed-out' };
+  }
+  if (/^\/checkpoint/.test(location.pathname)) return { ok: false, fatal: 'checkpoint' };
+  const limited = () => /temporarily blocked|can.t use this feature right now|going too fast|misusing this feature/i
+    .test(document.body.innerText ?? '');
+
+  const RESERVED = new Set(['ads', 'bookmarks', 'business', 'events', 'friends', 'fundraisers', 'games', 'gaming',
+    'groups', 'hashtag', 'help', 'home.php', 'l.php', 'login', 'marketplace', 'me', 'memories', 'messages',
+    'notifications', 'pages', 'permalink.php', 'photo', 'photo.php', 'policies', 'privacy', 'reel', 'reels', 'saved',
+    'search', 'settings', 'share', 'sharer', 'stories', 'story.php', 'video', 'videos', 'watch']);
+  const GROUP_PAGES = new Set(['create', 'discover', 'feed', 'joins', 'notifications', 'search']);
+
+  const parse = (href) => {
+    try {
+      const url = new URL(href, location.href);
+      return /(^|\.)facebook\.com$/.test(url.hostname) ? url : null;
+    } catch {
+      return null;
+    }
+  };
+  const profileOf = (href) => {
+    const url = parse(href);
+    if (!url) return null;
+    const segs = url.pathname.split('/').filter(Boolean);
+    if (url.pathname === '/profile.php') {
+      const id = url.searchParams.get('id');
+      return id ? { id, url: `${url.origin}/profile.php?id=${id}` } : null;
+    }
+    if (segs.length === 3 && segs[0] === 'people') return { id: segs[2], url: `${url.origin}${url.pathname}` };
+    if (segs.length === 1 && !RESERVED.has(segs[0].toLowerCase()) && /^[\w.-]+$/.test(segs[0])) {
+      return { id: segs[0].toLowerCase(), url: `${url.origin}/${segs[0]}` };
+    }
+    return null;
+  };
+  const groupOf = (href) => {
+    const url = parse(href);
+    if (!url) return null;
+    const segs = url.pathname.split('/').filter(Boolean);
+    if (segs.length !== 2 || segs[0] !== 'groups' || GROUP_PAGES.has(segs[1])) return null;
+    return { id: segs[1], url: `${url.origin}/groups/${segs[1]}/` };
+  };
+
+  const linkItems = (root, keyOf, self) => {
+    const found = new Map();
+    for (const anchor of root.querySelectorAll('a[href]')) {
+      const key = keyOf(anchor.href);
+      if (!key || key.id === self) continue;
+      const entry = found.get(key.id) ?? { id: key.id, url: key.url, title: '', image: '' };
+      const text = norm(anchor.textContent);
+      if (text && !entry.title) entry.title = text.slice(0, 140);
+      const img = anchor.querySelector('img, image');
+      if (img && !entry.image) entry.image = img.src || img.getAttribute('xlink:href') || img.getAttribute('href') || '';
+      found.set(key.id, entry);
+    }
+    return [...found.values()].filter((entry) => entry.title);
+  };
+
+  // Activity log: every entry has an options button; the entry is the block around it.
+  const ROW_BUTTONS = ['action options', 'more options'];
+  const rowButtons = () => [...main().querySelectorAll('[aria-label]')]
+    .filter((el) => ROW_BUTTONS.includes(norm(el.getAttribute('aria-label')).toLowerCase()) && visible(el));
+  const stripTracking = (href) => {
+    const url = parse(href);
+    if (!url) return '';
+    for (const name of [...url.searchParams.keys()]) if (name.startsWith('__')) url.searchParams.delete(name);
+    url.hash = '';
+    return url.toString();
+  };
+  const activityRows = () => {
+    const buttons = rowButtons();
+    const rows = [];
+    for (const button of buttons) {
+      let node = button.parentElement;
+      let row = null;
+      while (node && node !== document.body) {
+        if (buttons.filter((other) => node.contains(other)).length > 1) break;
+        if (node.querySelector('a[href]') || norm(node.innerText).length >= 20) {
+          row = node;
+          break;
+        }
+        node = node.parentElement;
+      }
+      if (!row) continue;
+      const text = norm(row.innerText);
+      const link = [...row.querySelectorAll('a[href]')].map((a) => stripTracking(a.href)).find(Boolean) ?? '';
+      if (!link && !text) continue;
+      rows.push({
+        button,
+        item: {
+          id: link ? `url:${link}` : `text:${text.slice(0, 160)}`,
+          url: link,
+          title: text.slice(0, 140) || link,
+          image: row.querySelector('img')?.src ?? '',
+        },
+      });
+    }
+    return rows;
+  };
+
+  const scrollDown = async () => {
+    const before = document.documentElement.scrollHeight;
+    window.scrollTo(0, before);
+    await wait(1500);
+    return document.documentElement.scrollHeight > before;
+  };
+
+  if (command.type === 'collect') {
+    if (command.scroll) await scrollDown();
+    // The list sits on the user's own profile, whose links must not be listed as a friend.
+    const self = location.pathname === '/profile.php'
+      ? new URLSearchParams(location.search).get('id')
+      : location.pathname.split('/').filter(Boolean)[0]?.toLowerCase();
+    let items = [];
+    if (command.kind === 'people') items = linkItems(main(), profileOf, self);
+    else if (command.kind === 'groups') items = linkItems(document.body, groupOf, null);
+    else items = activityRows().map((row) => row.item);
+    return { ok: true, items };
+  }
+
+  const clicked = new Set();
+  const clickNamed = async (step) => {
+    const labels = step.labels.map((label) => label.toLowerCase());
+    const deadline = Date.now() + (step.timeout ?? 8000);
+    let seen = [];
+    for (;;) {
+      const scopes = step.scope === 'page'
+        ? [main()]
+        : [...document.querySelectorAll(step.scope === 'dialog' ? '[role="dialog"]' : '[role="menu"], [role="listbox"], [role="dialog"]')];
+      const named = scopes
+        .flatMap((scope) => [...scope.querySelectorAll('[role="button"], [role="menuitem"], [role="menuitemradio"], button')])
+        .filter((el) => visible(el) && !clicked.has(el) && el.getAttribute('aria-disabled') !== 'true')
+        .map((el) => ({
+          el,
+          // A menu entry holds its name and a description in separate elements, so each
+          // piece of text is a candidate name as well as the whole.
+          names: [
+            norm(el.getAttribute('aria-label')),
+            norm(el.innerText),
+            ...[...el.querySelectorAll('*')].filter((part) => part.childElementCount === 0).map((part) => norm(part.textContent)),
+          ].filter(Boolean).map((name) => name.toLowerCase()),
+        }));
+      const hit = named.find((entry) => entry.names.some((name) => labels.includes(name)))
+        ?? named.find((entry) => entry.names.some((name) => labels.some((label) => name.startsWith(`${label} `))));
+      if (hit) {
+        hit.el.scrollIntoView({ block: 'center' });
+        hit.el.click();
+        clicked.add(hit.el);
+        await wait(900);
+        return null;
+      }
+      seen = [...new Set(named.map((entry) => entry.names[0]).filter(Boolean))].slice(0, 12);
+      if (Date.now() >= deadline) return seen;
+      await wait(300);
+    }
+  };
+
+  const openRow = async (step) => {
+    let idle = 0;
+    for (let round = 0; round < 60; round++) {
+      const row = activityRows().find((entry) => entry.item.id === step.key);
+      if (row) {
+        row.button.scrollIntoView({ block: 'center' });
+        row.button.click();
+        clicked.add(row.button);
+        await wait(900);
+        return true;
+      }
+      idle = (await scrollDown()) ? 0 : idle + 1;
+      if (idle >= 3) break;
+    }
+    return false;
+  };
+
+  for (const step of command.steps) {
+    if (step.type === 'row') {
+      if (!(await openRow(step))) {
+        return { ok: false, error: 'Could not find this entry on the page any more. Reload the list.' };
+      }
+      continue;
+    }
+    const seen = await clickNamed(step);
+    if (seen === null || step.optional) continue;
+    if (limited()) return { ok: false, fatal: 'rate-limited' };
+    const found = seen.length ? ` Buttons found: ${seen.join(', ')}.` : ' No buttons were found there.';
+    return { ok: false, error: `Could not find the "${step.labels[0]}" button.${found}` };
+  }
+  return limited() ? { ok: false, fatal: 'rate-limited' } : { ok: true };
+}
+
+const FATAL = {
+  'signed-out': 'Facebook asked you to sign in again. Sign in, then try again.',
+  checkpoint: 'Facebook wants you to confirm your identity. Open Facebook and complete the check.',
+  'rate-limited': 'Facebook is limiting actions on this account right now. Wait a few hours before running more.',
+};
+
+const activityUrl = (category) => `${ROOT}/me/allactivity?activity_history=false&category_key=${category}&manage_mode=false&should_load_landing_page=false`;
+const click = (scope, labels, extra = {}) => ({ type: 'click', scope, labels, ...extra });
+
+/**
+ * Facebook tools client. Facebook has no stable request API for these actions, so the
+ * tools drive a real Facebook window instead: open the page, read the list, click the
+ * same buttons a person would. The button names are English, so Facebook must be set to
+ * English, and the helper window must stay open while a tool runs.
+ *
+ * @param {object} [deps]
+ * @param {object} [deps.tabsApi]
+ * @param {object} [deps.windowsApi]
+ * @param {object} [deps.scriptingApi]
+ * @param {(name: string) => Promise<string | null>} [deps.readCookie]
+ * @param {(ms: number) => Promise<unknown>} [deps.sleep]
+ */
+export function createFacebookClient({ tabsApi, windowsApi, scriptingApi, readCookie, sleep } = {}) {
+  const tabs = () => tabsApi ?? chrome.tabs;
+  const windows = () => windowsApi ?? chrome.windows;
+  const scripting = () => scriptingApi ?? chrome.scripting;
+  const pause = sleep ?? ((ms) => new Promise((resolve) => { setTimeout(resolve, ms); }));
+  const cookie = readCookie ?? (async (name) => (await chrome.cookies.get({ url: ROOT, name }))?.value ?? null);
+
+  let tabId = null;
+  let shownUrl = null;
+
+  async function getSession() {
+    const userId = await cookie('c_user');
+    if (!userId) throw new FatalToolError('Sign in to Facebook in this browser, then try again.', 'signed-out');
+    return { userId };
+  }
+
+  async function liveTab() {
+    if (tabId === null) return null;
+    try {
+      return await tabs().get(tabId);
+    } catch {
+      return null;
+    }
+  }
+
+  /** Shows `url` in the helper window. With `reuse`, a page that is already showing it is kept. */
+  async function show(url, { reuse = false } = {}) {
+    await getSession();
+    const tab = await liveTab();
+    if (tab && reuse && shownUrl === url) return;
+    if (tab) {
+      await tabs().update(tabId, { url });
+    } else {
+      const created = await windows().create({ url, type: 'popup', focused: false, width: 1100, height: 820 });
+      tabId = created.tabs?.[0]?.id ?? null;
+      if (tabId === null) throw new Error('Could not open a Facebook window.');
+    }
+    shownUrl = null;
+    for (let tries = 0; tries < 100; tries++) {
+      await pause(300);
+      const current = await liveTab();
+      if (!current) throw new Error('The Facebook helper window was closed.');
+      if (current.status === 'complete' && /^https:/.test(current.url ?? '')) {
+        await pause(1500);
+        shownUrl = url;
+        return;
+      }
+    }
+    throw new Error('Facebook took too long to load.');
+  }
+
+  async function runInPage(command) {
+    let result = null;
+    try {
+      const frames = await scripting().executeScript({ target: { tabId }, func: facebookPage, args: [command] });
+      result = frames?.[0]?.result ?? null;
+    } catch {
+      result = null;
+    }
+    if (!result) {
+      shownUrl = null;
+      throw new Error('Could not read the Facebook page. Keep the Facebook helper window open.');
+    }
+    if (result.fatal) throw new FatalToolError(FATAL[result.fatal] ?? 'Facebook stopped the run.', result.fatal);
+    if (!result.ok) throw new Error(result.error || 'The action did not complete.');
+    return result;
+  }
+
+  /** A list read by scrolling. The cursor is the scroll round; three rounds with nothing new end it. */
+  function scrolled(url, kind, toItem) {
+    let known = new Set();
+    let idle = 0;
+    return async (cursor) => {
+      if (!cursor) {
+        known = new Set();
+        idle = 0;
+        await show(url);
+      }
+      const { items } = await runInPage({ type: 'collect', kind, scroll: Boolean(cursor) });
+      const fresh = items.filter((item) => !known.has(item.id));
+      for (const item of fresh) known.add(item.id);
+      idle = fresh.length === 0 ? idle + 1 : 0;
+      return { items: fresh.map(toItem), cursor: idle >= 3 ? null : String(Number(cursor ?? 0) + 1) };
+    };
+  }
+
+  const toEntity = (kind) => (item) => ({
+    id: item.id, kind, title: item.title, subtitle: '', image: item.image, url: item.url, flags: {},
+  });
+  const activity = (category) => {
+    const listUrl = activityUrl(category);
+    return scrolled(listUrl, 'activity', (item) => ({
+      id: item.id, kind: 'post', title: item.title, subtitle: '', image: item.image, url: item.url, listUrl, flags: {},
+    }));
+  };
+
+  const sources = {
+    friends: scrolled(`${ROOT}/me/friends`, 'people', toEntity('user')),
+    following: scrolled(`${ROOT}/me/following`, 'people', toEntity('user')),
+    groups: scrolled(`${ROOT}/groups/joins/`, 'groups', toEntity('group')),
+    posts: activity('MANAGEPOSTSPHOTOSANDVIDEOS'),
+    likes: activity('LIKEDPOSTS'),
+    comments: activity('COMMENTSCLUSTER'),
+    tags: activity('MANAGETAGSBYOTHERSCLUSTER'),
+  };
+
+  const onProfile = (steps) => async (item) => {
+    await show(item.url);
+    await runInPage({ type: 'act', steps });
+  };
+  const onActivityRow = (menuLabels) => async (item) => {
+    await show(item.listUrl, { reuse: true });
+    await runInPage({
+      type: 'act',
+      steps: [
+        { type: 'row', key: item.id },
+        click('menu', menuLabels),
+        click('dialog', ['Delete', 'Move to trash', 'Move to Recycle bin', 'Move', 'Remove', 'Confirm'], { optional: true, timeout: 3000 }),
+      ],
+    });
+  };
+
+  /** Single-item actions. Each resolves on success and throws otherwise. */
+  const actions = {
+    unfriend: onProfile([click('page', ['Friends']), click('menu', ['Unfriend']), click('dialog', ['Confirm'])]),
+    unfollow: onProfile([click('page', ['Following', 'Liked', 'Friends']), click('menu', ['Unfollow', 'Unfollow this Page'])]),
+    leaveGroup: onProfile([click('page', ['Joined']), click('menu', ['Leave group']), click('dialog', ['Leave group'])]),
+    deletePost: onActivityRow(['Move to trash', 'Move to Recycle bin', 'Delete']),
+    unlike: onActivityRow(['Unlike', 'Remove reaction']),
+    deleteComment: onActivityRow(['Delete']),
+    removeTag: onActivityRow(['Remove tag']),
+  };
+
+  return { getSession, sources, actions };
+}
