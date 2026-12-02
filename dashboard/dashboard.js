@@ -444,9 +444,20 @@ function renderQuickActions() {
     const label = document.createElement('span');
     label.textContent = action.label;
     tile.append(mark, label);
-    tile.addEventListener('click', () => {
+    tile.addEventListener('click', async () => {
       switchView(action.view);
-      if (action.tool) document.querySelector(`.tool-item[data-tool="${action.tool}"]`)?.click();
+      if (!action.tool) return;
+      // The catalogue lists one platform at a time: these shortcuts are Instagram tools.
+      const tab = document.getElementById('tools-tab-instagram');
+      if (tab.getAttribute('aria-selected') !== 'true') tab.click();
+      for (let attempt = 0; attempt < 20; attempt++) {
+        const item = document.querySelector(`.tool-item[data-tool="${action.tool}"]`);
+        if (item) {
+          item.click();
+          return;
+        }
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      }
     });
     host.append(tile);
   }
