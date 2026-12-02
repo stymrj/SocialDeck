@@ -196,6 +196,18 @@ export async function facebookPage(command) {
   };
 
   for (const step of command.steps) {
+    if (step.type === 'gone') {
+      let present = true;
+      for (let tries = 0; tries < 20 && present; tries++) {
+        present = activityRows().some((entry) => entry.item.id === step.key);
+        if (present) await wait(300);
+      }
+      if (present) {
+        if (limited()) return { ok: false, fatal: 'rate-limited' };
+        return { ok: false, error: 'Facebook did not remove this entry. It may need a confirmation this tool does not know.' };
+      }
+      continue;
+    }
     if (step.type === 'row') {
       if (!(await openRow(step))) {
         return { ok: false, error: 'Could not find this entry on the page any more. Reload the list.' };
@@ -351,6 +363,8 @@ export function createFacebookClient({ tabsApi, windowsApi, scriptingApi, readCo
         { type: 'row', key: item.id },
         click('menu', menuLabels),
         click('dialog', ['Delete', 'Move to trash', 'Move to Recycle bin', 'Move', 'Remove', 'Confirm'], { optional: true, timeout: 3000 }),
+        // The confirmation is optional, so success is the entry leaving the list.
+        { type: 'gone', key: item.id },
       ],
     });
   };

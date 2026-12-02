@@ -339,6 +339,7 @@ test('Facebook client actions open the right page, send the button steps and map
   assert.deepEqual(visits, ['https://www.facebook.com/a', listUrl]);
   assert.deepEqual(commands[2].steps[0], { type: 'row', key: 'url:p2' });
   assert.equal(commands[2].steps[2].optional, true);
+  assert.deepEqual(commands[2].steps[3], { type: 'gone', key: 'url:p2' });
 
   result = { ok: false, error: 'Could not find the "Joined" button.' };
   await assert.rejects(client.actions.leaveGroup({ id: 'g', url: 'https://www.facebook.com/groups/g/' }), (error) => !error.fatal && /Joined/.test(error.message));
