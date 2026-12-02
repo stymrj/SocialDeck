@@ -394,6 +394,8 @@ test('follower tracker saves a snapshot and reports who left and who is new', as
   // Earlier changes stay listed on later loads.
   assert.equal((await tracker.load(client, options)).length, 2);
   assert.deepEqual(filterItems(changes, { flag: 'list:lost' }).map((c) => c.title), ['a']);
+  await assert.rejects(tracker.load(client, { ...options, ownerId: '7' }), /account changed/);
+  assert.deepEqual(data['snapshot:instagram:42'].followers, [['2', 'b'], ['3', 'c']]);
   // A stopped load would look like everyone left: it must not be saved.
   await assert.rejects(tracker.load(client, { ...options, signal: { aborted: true } }), /stopped/);
 });
@@ -458,6 +460,12 @@ test('scheduled runs do the daily batch, keep the rest, and pause on a fatal err
   assert.deepEqual(acted, ['a', 'b']);
   await run(); // same day: allowance used up
   assert.deepEqual(acted, ['a', 'b']);
+  // A change made while a save is in flight must not be overwritten by it.
+  const { changeSchedule, updateSchedule } = await import('../shared/tools/schedule.js');
+  const id = (await readSchedules(storage))[0].id;
+  await Promise.all([updateSchedule(storage, id, (entry) => ({ ...entry, message: 'x' })), changeSchedule(storage, id, 'pause')]);
+  assert.deepEqual([(await readSchedules(storage))[0].message, (await readSchedules(storage))[0].paused], ['', true]);
+  await changeSchedule(storage, id, 'resume');
   now += 86400000;
   await run(); // protected "c" is dropped, not acted on
   assert.deepEqual(acted, ['a', 'b', 'd', 'e']);

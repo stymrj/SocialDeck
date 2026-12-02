@@ -3,7 +3,7 @@ import { handleHttpStream } from './http-stream.js';
 import { handleInternalMessage } from './message-router.js';
 import { createInstagramClient } from '../shared/tools/instagram.js';
 import { createThreadsClient } from '../shared/tools/threads.js';
-import { runDueSchedules, SCHEDULE_ALARM } from '../shared/tools/schedule.js';
+import { addSchedule, changeSchedule, runDueSchedules, SCHEDULE_ALARM } from '../shared/tools/schedule.js';
 
 /** Scheduled batches run here so they continue with the dashboard closed. */
 const scheduleClients = { instagram: createInstagramClient(), threads: createThreadsClient() };
@@ -60,10 +60,18 @@ chrome.commands.onCommand.addListener((command, tab) => {
 });
 
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
-  if (message?.type === 'RUN_SCHEDULES') {
-    void runSchedules();
-    sendResponse({ ok: true });
-    return false;
+  if (message?.type === 'SCHEDULE_ADD' || message?.type === 'SCHEDULE_CHANGE') {
+    (async () => {
+      try {
+        if (message.type === 'SCHEDULE_ADD') await addSchedule(chrome.storage.local, message.schedule);
+        else await changeSchedule(chrome.storage.local, message.id, message.op);
+        if (message.type === 'SCHEDULE_ADD' || message.op === 'resume') void runSchedules();
+        sendResponse({ ok: true });
+      } catch (error) {
+        sendResponse({ ok: false, error: error instanceof Error ? error.message : 'Could not save the schedule.' });
+      }
+    })();
+    return true;
   }
   (async () => {
     try {

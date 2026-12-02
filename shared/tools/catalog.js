@@ -36,6 +36,10 @@ const quiet = (options) => ({ ...options, onProgress: undefined });
 const tracker = (profileUrl) => async (client, options = {}) => {
   const followers = await loadAll(client.sources.followers, options);
   stopped(options);
+  // The list is saved under the account it was read for, never under one signed in meanwhile.
+  if (options.ownerId && (await client.getSession()).userId !== options.ownerId) {
+    throw new Error('The signed-in account changed while loading. Nothing was saved; load again.');
+  }
   const key = `snapshot:${options.accountKey}`;
   const saved = (await options.store.get(key)) ?? { followers: null, events: [] };
   const { lost, gained } = diffFollowers(saved.followers, followers);

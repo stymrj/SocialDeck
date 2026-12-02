@@ -3,7 +3,7 @@ import { downloadTextFile } from '../shared/storage-service.js';
 import { showToast } from '../shared/toast.js';
 import { filterItems, itemsToCsv, itemsToJson, PLATFORM_TOOLS, protectKey, TOOL_GROUPS } from '../shared/tools/catalog.js';
 import { createZip, mediaFileName } from '../shared/tools/extras.js';
-import { addSchedule, MAX_PER_DAY, readSchedules, updateSchedule } from '../shared/tools/schedule.js';
+import { MAX_PER_DAY, readSchedules } from '../shared/tools/schedule.js';
 import { createInstagramClient } from '../shared/tools/instagram.js';
 import { createThreadsClient } from '../shared/tools/threads.js';
 import { createFacebookClient } from '../shared/tools/facebook.js';
@@ -447,6 +447,7 @@ async function loadList() {
       input: toolInput.value,
       store: toolStore,
       accountKey: `${site.id}:${userId}`,
+      ownerId: userId,
       onNote: (text) => {
         if (state.tool === tool) showNote(text);
       },
@@ -631,14 +632,15 @@ async function renderSchedules() {
     actions.className = 'tab-row-actions';
     if (!finished) {
       const toggle = button(schedule.paused ? 'Resume' : 'Pause', { variant: 'btn-sm' });
-      toggle.addEventListener('click', async () => {
-        await updateSchedule(chrome.storage.local, schedule.id, (entry) => ({ ...entry, paused: !entry.paused, message: '' }));
-        if (schedule.paused) void chrome.runtime.sendMessage({ type: 'RUN_SCHEDULES' });
+      toggle.addEventListener('click', () => {
+        void chrome.runtime.sendMessage({ type: 'SCHEDULE_CHANGE', id: schedule.id, op: schedule.paused ? 'resume' : 'pause' });
       });
       actions.append(toggle);
     }
     const remove = button(finished ? 'Clear' : 'Delete', { variant: 'btn-sm btn-ghost' });
-    remove.addEventListener('click', () => updateSchedule(chrome.storage.local, schedule.id, () => null));
+    remove.addEventListener('click', () => {
+      void chrome.runtime.sendMessage({ type: 'SCHEDULE_CHANGE', id: schedule.id, op: 'delete' });
+    });
     actions.append(remove);
     row.append(actions);
     schedulesHost.append(row);
@@ -649,6 +651,10 @@ async function scheduleSelection() {
   const tool = state.tool;
   const targets = state.items.filter((item) => state.selected.has(item.id) && !state.protectedIds.has(protectKey(item)));
   if (!tool || targets.length === 0) return;
+  if (dryToggle.checked) {
+    showToast('A schedule makes real changes. Turn off Dry run to schedule.', { tone: 'error' });
+    return;
+  }
   const answer = prompt(`${tool.verb} ${plural(targets.length, tool.noun)} in daily batches.\nHow many a day? (1-${MAX_PER_DAY})`, '20');
   if (answer === null) return;
   const perDay = Number.parseInt(answer, 10);
@@ -656,10 +662,22 @@ async function scheduleSelection() {
     showToast(`Enter a number from 1 to ${MAX_PER_DAY}.`, { tone: 'error' });
     return;
   }
-  await addSchedule(chrome.storage.local, { platform: site.id, tool, ownerId: state.ownerId, items: targets, perDay });
+  const saved = await chrome.runtime.sendMessage({
+    type: 'SCHEDULE_ADD',
+    schedule: {
+      platform: site.id,
+      tool: { id: tool.id, title: tool.title, verb: tool.verb, action: tool.action },
+      ownerId: state.ownerId,
+      items: targets.map((item) => ({ id: item.id, title: item.title })),
+      perDay,
+    },
+  });
+  if (!saved?.ok) {
+    showToast(saved?.error ?? 'Could not save the schedule.', { tone: 'error' });
+    return;
+  }
   for (const item of targets) state.selected.delete(item.id);
   renderList();
-  void chrome.runtime.sendMessage({ type: 'RUN_SCHEDULES' });
   showToast(`Scheduled. About ${Math.ceil(targets.length / perDay)} days at ${perDay} a day; the first batch starts now. Chrome must be open for a batch to run.`, { tone: 'success' });
 }
 

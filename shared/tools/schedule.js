@@ -11,16 +11,39 @@ export async function readSchedules(storage) {
   return Array.isArray(data[KEY]) ? data[KEY] : [];
 }
 
+// Every change is a read-modify-write of one stored list, so changes run one at a time.
+// All of them are made in the service worker; the dashboard asks for its changes by message.
+let locked = false;
+const waiting = [];
+async function exclusive(task) {
+  if (locked) await new Promise((resolve) => waiting.push(resolve));
+  locked = true;
+  try {
+    return await task();
+  } finally {
+    const next = waiting.shift();
+    if (next) next();
+    else locked = false;
+  }
+}
+
 /** Read-modify-write of one schedule; returns the stored result, or null if it is gone. */
-export async function updateSchedule(storage, id, change) {
-  const all = await readSchedules(storage);
-  const index = all.findIndex((entry) => entry.id === id);
-  if (index < 0) return null;
-  const next = change(all[index]);
-  if (next) all[index] = next;
-  else all.splice(index, 1);
-  await storage.set({ [KEY]: all });
-  return next;
+export function updateSchedule(storage, id, change) {
+  return exclusive(async () => {
+    const all = await readSchedules(storage);
+    const index = all.findIndex((entry) => entry.id === id);
+    if (index < 0) return null;
+    const next = change(all[index]);
+    if (next) all[index] = next;
+    else all.splice(index, 1);
+    await storage.set({ [KEY]: all });
+    return next;
+  });
+}
+
+/** A change requested from the dashboard: pause, resume or delete. */
+export function changeSchedule(storage, id, op) {
+  return updateSchedule(storage, id, (entry) => (op === 'delete' ? null : { ...entry, paused: op === 'pause', message: '' }));
 }
 
 export async function addSchedule(storage, { platform, tool, ownerId, items, perDay }) {
@@ -43,7 +66,7 @@ export async function addSchedule(storage, { platform, tool, ownerId, items, per
     message: '',
     createdAt: Date.now(),
   };
-  await storage.set({ [KEY]: [...(await readSchedules(storage)), schedule] });
+  await exclusive(async () => storage.set({ [KEY]: [...(await readSchedules(storage)), schedule] }));
   return schedule;
 }
 
@@ -75,11 +98,6 @@ export async function runDueSchedules({ storage, clients, protectedIds = async (
       }));
       const items = listed ? dueItems(listed, now()) : [];
       if (items.length === 0) continue;
-      // Results are saved in order, before the next item starts.
-      const unsaved = [];
-      const save = async () => {
-        while (unsaved.length) await settle(...unsaved.shift());
-      };
       const controller = new AbortController();
       const settle = (item, ok) => updateSchedule(storage, listed.id, (entry) => {
         const today = dayKey(now());
@@ -98,7 +116,6 @@ export async function runDueSchedules({ storage, clients, protectedIds = async (
         signal: controller.signal,
         sleep,
         async perform(item) {
-          await save();
           const live = (await readSchedules(storage)).find((entry) => entry.id === listed.id);
           // Paused or deleted from the dashboard while this batch was running.
           if (!live || live.paused) {
@@ -108,15 +125,23 @@ export async function runDueSchedules({ storage, clients, protectedIds = async (
           if ((await client.getSession()).userId !== listed.ownerId) {
             throw new FatalToolError('A different account is signed in. Sign in to the right one and resume.', 'account-changed');
           }
-          return client.actions[listed.action](item);
-        },
-        onEvent: (event) => {
-          // A fatal error is about the account, not the item: the item stays queued.
-          if (event.type === 'success') unsaved.push([event.item, true]);
-          if (event.type === 'failure' && !event.fatal) unsaved.push([event.item, false]);
+          // Protected while this batch was running: dropped, not acted on.
+          if ((await protectedIds(listed.platform)).has(item.id)) {
+            await updateSchedule(storage, listed.id, (entry) => ({ ...entry, queue: entry.queue.filter((queued) => queued.id !== item.id) }));
+            return undefined;
+          }
+          // The result is saved before the pause that follows, so closing the browser cannot lose it.
+          try {
+            await client.actions[listed.action](item);
+          } catch (error) {
+            // A fatal error is about the account, not the item: the item stays queued.
+            if (!error?.fatal) await settle(item, false);
+            throw error;
+          }
+          await settle(item, true);
+          return undefined;
         },
       });
-      await save();
       if (summary.reason === 'fatal' || summary.reason === 'too-many-failures') {
         if (!controller.signal.aborted) {
           await updateSchedule(storage, listed.id, (entry) => ({ ...entry, paused: true, message: summary.message }));
