@@ -175,3 +175,28 @@ body {
   grid-template-columns: 1fr 1fr;
   gap: 8px;
 }
+
+/* Bold layer: coloured header band. */
+.popup-header {
+  margin: -14px -14px 0;
+  padding: 14px 14px 16px;
+  background:
+    radial-gradient(200px 120px at 100% 0%, rgb(255 255 255 / 0.28), transparent 70%),
+    linear-gradient(120deg, #4f3ff0 0%, #9a3df0 50%, #ff4f86 100%);
+  color: #fff;
+  box-shadow: 0 10px 24px rgb(110 60 240 / 0.26);
+}
+
+.popup-header .version-text {
+  color: rgb(255 255 255 / 0.85);
+}
+
+.popup-header .brand-lockup img {
+  outline: 2px solid rgb(255 255 255 / 0.6);
+}
+
+.popup-header .btn-ghost {
+  border-color: rgb(255 255 255 / 0.35);
+  background: rgb(255 255 255 / 0.16);
+  color: #fff;
+}

@@ -739,3 +739,147 @@ body {
 .platform-card[data-platform='threads']::before {
   background: var(--th);
 }
+
+/* Bold layer: saturated sidebar and hero, coloured cards. */
+.sidebar {
+  border-inline-end: 0;
+  background:
+    radial-gradient(260px 220px at 0% 0%, rgb(255 255 255 / 0.22), transparent 70%),
+    linear-gradient(165deg, #4f3ff0 0%, #8b3ff2 52%, #f0457f 100%);
+  color: #fff;
+  backdrop-filter: none;
+  box-shadow: 8px 0 30px rgb(91 75 245 / 0.18);
+}
+
+.sidebar-brand img {
+  box-shadow: 0 6px 18px rgb(0 0 0 / 0.22);
+  outline: 2px solid rgb(255 255 255 / 0.55);
+}
+
+.sidebar .brand-name {
+  color: #fff;
+}
+
+.sidebar .nav-btn {
+  padding: 8px 10px;
+  border-radius: 12px;
+  color: rgb(255 255 255 / 0.86);
+}
+
+.sidebar .nav-btn svg {
+  box-sizing: content-box;
+  padding: 7px;
+  border-radius: 9px;
+  background: rgb(255 255 255 / 0.16);
+  color: #fff;
+}
+
+.sidebar .nav-btn:hover {
+  background: rgb(255 255 255 / 0.14);
+  color: #fff;
+}
+
+.sidebar .nav-btn[aria-current='page'] {
+  background: #fff;
+  color: #1c1740;
+  box-shadow: 0 10px 24px rgb(20 10 70 / 0.28);
+}
+
+.sidebar .nav-btn[aria-current='page']::before {
+  display: none;
+}
+
+.sidebar .nav-btn[aria-current='page'] svg {
+  background: var(--gradient);
+  color: #fff;
+}
+
+.sidebar-footer {
+  border-color: rgb(255 255 255 / 0.24);
+  background: rgb(255 255 255 / 0.14);
+}
+
+.sidebar .privacy-note {
+  color: #fff;
+}
+
+.sidebar .privacy-note::before {
+  background: #7dffc4;
+  box-shadow: 0 0 8px #7dffc4;
+}
+
+.hero {
+  border: 0;
+  background:
+    radial-gradient(420px 260px at 88% -20%, rgb(255 255 255 / 0.30), transparent 70%),
+    radial-gradient(380px 240px at 8% 120%, rgb(255 190 80 / 0.42), transparent 70%),
+    linear-gradient(120deg, #4f3ff0 0%, #9a3df0 48%, #ff4f86 100%);
+  color: #fff;
+  box-shadow: 0 22px 50px rgb(110 60 240 / 0.30);
+}
+
+.hero .eyebrow,
+.hero .view-desc {
+  color: rgb(255 255 255 / 0.88);
+}
+
+.hero .gradient-text {
+  background: linear-gradient(90deg, #fff3b0, #ffd0e4);
+  -webkit-background-clip: text;
+  background-clip: text;
+}
+
+.hero .stat-card {
+  position: relative;
+  padding: 16px 16px 14px;
+  border: 1px solid rgb(255 255 255 / 0.55);
+  background: rgb(255 255 255 / 0.94);
+  box-shadow: 0 10px 24px rgb(40 10 110 / 0.18);
+  color: #141829;
+}
+
+.hero .stat-card::after {
+  content: '';
+  position: absolute;
+  inset-block-start: 14px;
+  inset-inline-end: 14px;
+  inline-size: 30px;
+  block-size: 30px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--tint) 18%, #fff);
+  box-shadow: inset 0 0 0 9px color-mix(in srgb, var(--tint) 18%, #fff), inset 0 0 0 30px var(--tint);
+}
+
+.hero .stat-card:hover {
+  border-color: #fff;
+  transform: translateY(-3px);
+}
+
+.hero .stat-card dd {
+  font-size: 2rem;
+}
+
+.hero .stat-card dt {
+  color: #5a6279;
+}
+
+.platform-card {
+  padding-block-start: 22px;
+  box-shadow: var(--shadow-sm);
+}
+
+.platform-card::before {
+  block-size: 8px;
+}
+
+.platform-card[data-platform='facebook'] {
+  background: linear-gradient(180deg, rgb(24 119 242 / 0.10), var(--surface) 60%);
+}
+
+.platform-card[data-platform='instagram'] {
+  background: linear-gradient(180deg, rgb(214 41 118 / 0.10), var(--surface) 60%);
+}
+
+.platform-card[data-platform='threads'] {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--ink) 9%, transparent), var(--surface) 60%);
+}

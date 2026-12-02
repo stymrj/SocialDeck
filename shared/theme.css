@@ -1,4 +1,4 @@
-/* SocialDeck design system: dark by default, light via <html data-theme="light">. */
+/* SocialDeck design system: light by default, dark via <html data-theme="dark">. */
 :root {
   color-scheme: dark;
 
@@ -1129,4 +1129,57 @@ div.media-frame {
 
 .url-launch .input {
   flex: 1;
+}
+
+/* Bold layer: platform tiles in full colour, lifted panels. */
+.launch-tile {
+  padding: 14px;
+  border: 0;
+  color: #fff;
+  box-shadow: 0 10px 22px rgb(20 24 45 / 0.14);
+}
+
+.launch-tile[data-platform='instagram'] {
+  background: linear-gradient(120deg, #f9a13b, #e1306c 50%, #6a4bdc);
+}
+
+.launch-tile[data-platform='facebook'] {
+  background: linear-gradient(120deg, #1877f2, #3aa0ff);
+}
+
+.launch-tile[data-platform='threads'] {
+  background: linear-gradient(120deg, #23263a, #4b4f6b);
+}
+
+.launch-tile:hover:not(:disabled) {
+  background-color: transparent;
+  filter: brightness(1.07) saturate(1.1);
+  transform: translateY(-3px);
+  box-shadow: 0 16px 30px rgb(20 24 45 / 0.22);
+}
+
+.launch-tile[data-platform='instagram']:hover:not(:disabled) {
+  background: linear-gradient(120deg, #f9a13b, #e1306c 50%, #6a4bdc);
+}
+
+.launch-tile[data-platform='facebook']:hover:not(:disabled) {
+  background: linear-gradient(120deg, #1877f2, #3aa0ff);
+}
+
+.launch-tile[data-platform='threads']:hover:not(:disabled) {
+  background: linear-gradient(120deg, #23263a, #4b4f6b);
+}
+
+.launch-tile .launch-tile-text span {
+  color: rgb(255 255 255 / 0.85);
+}
+
+.launch-tile .platform-mark {
+  background: rgb(255 255 255 / 0.22);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.5);
+  color: #fff;
+}
+
+.panel {
+  box-shadow: 0 10px 28px rgb(60 50 140 / 0.08);
 }

@@ -136,3 +136,24 @@ body {
 .meter-line.is-over {
   color: var(--bad);
 }
+
+/* Bold layer: coloured header band. */
+.sp-header {
+  margin: -12px -12px 0;
+  padding: 12px 12px 14px;
+  background:
+    radial-gradient(200px 120px at 100% 0%, rgb(255 255 255 / 0.28), transparent 70%),
+    linear-gradient(120deg, #4f3ff0 0%, #9a3df0 50%, #ff4f86 100%);
+  color: #fff;
+  box-shadow: 0 10px 24px rgb(110 60 240 / 0.26);
+}
+
+.sp-header .sp-brand img {
+  outline: 2px solid rgb(255 255 255 / 0.6);
+}
+
+.sp-header .btn {
+  border-color: rgb(255 255 255 / 0.35);
+  background: rgb(255 255 255 / 0.16);
+  color: #fff;
+}
