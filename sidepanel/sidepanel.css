@@ -143,9 +143,9 @@ body {
   padding: 12px 12px 14px;
   background:
     radial-gradient(200px 120px at 100% 0%, rgb(255 255 255 / 0.28), transparent 70%),
-    linear-gradient(120deg, #4f3ff0 0%, #9a3df0 50%, #ff4f86 100%);
+    linear-gradient(120deg, #0b3a4a 0%, #0f6f7c 52%, #12a37f 100%);
   color: #fff;
-  box-shadow: 0 10px 24px rgb(110 60 240 / 0.26);
+  box-shadow: 0 10px 24px rgb(11 80 90 / 0.26);
 }
 
 .sp-header .sp-brand img {

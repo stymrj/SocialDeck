@@ -59,9 +59,9 @@
 
 :root[data-theme='light'] {
   color-scheme: light;
-  --bg: #f6f5ff;
-  --bg-glow-a: rgb(109 94 252 / 0.22);
-  --bg-glow-b: rgb(255 92 138 / 0.18);
+  --bg: #f1f6f9;
+  --bg-glow-a: rgb(18 163 127 / 0.14);
+  --bg-glow-b: rgb(91 75 245 / 0.10);
   --bg-glow-c: rgb(56 189 248 / 0.18);
   --surface: #ffffff;
   --surface-2: #f6f7fc;
@@ -71,9 +71,11 @@
   --ink: #141829;
   --muted: #5a6279;
   --faint: #8a91a6;
-  --brand: #5b4bf5;
-  --brand-text: #5b4bf5;
-  --brand-soft: rgb(91 75 245 / 0.10);
+  --brand: #0f7f86;
+  --brand-2: #0f9a84;
+  --brand-3: #12a37f;
+  --brand-text: #0c6b72;
+  --brand-soft: rgb(15 127 134 / 0.10);
   --ok: #0f8f5b;
   --ok-bg: rgb(15 143 91 / 0.11);
   --warn: #a8660a;
@@ -83,11 +85,11 @@
   --info: #0b74b0;
   --info-bg: rgb(11 116 176 / 0.10);
   --th: linear-gradient(135deg, #2b2f3d, #000000);
-  --focus-ring: #5b4bf5;
+  --focus-ring: #0f7f86;
   --shadow-sm: 0 1px 2px rgb(20 24 45 / 0.06);
   --shadow-md: 0 12px 30px rgb(20 24 45 / 0.10);
   --shadow-lg: 0 28px 70px rgb(20 24 45 / 0.22);
-  --glow: 0 8px 22px rgb(91 75 245 / 0.28);
+  --glow: 0 8px 22px rgb(15 127 134 / 0.28);
   scrollbar-color: #c4c8d8 transparent;
 }
 

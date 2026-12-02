@@ -261,7 +261,7 @@ async function refreshOverviewAndTabs() {
   ];
 
   const hour = new Date().getHours();
-  heroGreeting.textContent = hour < 12 ? 'Good morning.' : hour < 18 ? 'Good afternoon.' : 'Good evening.';
+  heroGreeting.textContent = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
   stripDateLabel.textContent = new Date().toLocaleDateString([], {
     weekday: 'long',
     month: 'long',
@@ -392,26 +392,99 @@ function renderSessions(sessions) {
   }
 }
 
+const svgIcon = (paths) => {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('width', '18');
+  svg.setAttribute('height', '18');
+  svg.setAttribute('fill', 'none');
+  svg.setAttribute('stroke', 'currentColor');
+  svg.setAttribute('stroke-width', '2');
+  svg.setAttribute('stroke-linecap', 'round');
+  svg.setAttribute('stroke-linejoin', 'round');
+  svg.setAttribute('aria-hidden', 'true');
+  for (const d of paths) {
+    const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    path.setAttribute('d', d);
+    svg.append(path);
+  }
+  return svg;
+};
+const TILE_ICONS = {
+  bookmark: ['m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z'],
+  pen: ['M12 20h9', 'M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z'],
+  search: ['M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16z', 'm21 21-4.3-4.3'],
+  image: ['M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z', 'm21 15-5-5L5 21', 'M8.5 10a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3z'],
+  users: ['M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2', 'M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z', 'M22 21v-2a4 4 0 0 0-3-3.9', 'M16 3.1a4 4 0 0 1 0 7.8'],
+  chart: ['M3 3v18h18', 'm7 15 4-5 4 3 5-7'],
+  download: ['M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4', 'm7 10 5 5 5-5', 'M12 15V3'],
+  clock: ['M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20z', 'M12 6v6l4 2'],
+};
+
+const QUICK_ACTIONS = [
+  { label: 'Unfollow non-followers', icon: 'users', tone: 'blue', view: 'tools', tool: 'ig-unfollow-non-followers' },
+  { label: 'Follower tracker', icon: 'chart', tone: 'green', view: 'tools', tool: 'ig-tracker' },
+  { label: 'Download profile media', icon: 'download', tone: 'teal', view: 'tools', tool: 'ig-download' },
+  { label: 'Write a post', icon: 'pen', tone: 'amber', view: 'composer' },
+  { label: 'Saved library', icon: 'bookmark', tone: 'violet', view: 'library' },
+  { label: 'Scan results', icon: 'search', tone: 'coral', view: 'inspector' },
+];
+
+function renderQuickActions() {
+  const host = document.getElementById('quick-actions');
+  host.replaceChildren();
+  for (const action of QUICK_ACTIONS) {
+    const tile = document.createElement('button');
+    tile.type = 'button';
+    tile.className = 'quick-tile';
+    tile.dataset.tone = action.tone;
+    const mark = document.createElement('span');
+    mark.className = 'tile-icon';
+    mark.append(svgIcon(TILE_ICONS[action.icon]));
+    const label = document.createElement('span');
+    label.textContent = action.label;
+    tile.append(mark, label);
+    tile.addEventListener('click', () => {
+      switchView(action.view);
+      if (action.tool) document.querySelector(`.tool-item[data-tool="${action.tool}"]`)?.click();
+    });
+    host.append(tile);
+  }
+}
+
 function renderWorkspaceSummary({ libraryCount, draftsCount, scansCount, mediaCount }) {
   overviewSummary.replaceChildren();
   const rows = [
-    { label: 'Saved items', value: libraryCount, view: 'library' },
-    { label: 'Drafts', value: draftsCount, view: 'composer' },
-    { label: 'Scans', value: scansCount, view: 'inspector' },
-    { label: 'Media found', value: mediaCount, view: 'inspector' },
+    { label: 'Saved items', value: libraryCount, view: 'library', tag: 'Library', icon: 'bookmark', tone: 'violet', hint: 'Links and media you kept' },
+    { label: 'Drafts', value: draftsCount, view: 'composer', tag: 'Composer', icon: 'pen', tone: 'amber', hint: 'Posts in progress' },
+    { label: 'Scans', value: scansCount, view: 'inspector', tag: 'Inspector', icon: 'search', tone: 'green', hint: 'Pages collected so far' },
+    { label: 'Media found', value: mediaCount, view: 'inspector', tag: 'Media', icon: 'image', tone: 'blue', hint: 'Photos and videos across scans' },
   ];
 
   for (const r of rows) {
     const cell = document.createElement('button');
     cell.type = 'button';
     cell.className = 'stat-card';
+    cell.dataset.tone = r.tone;
     cell.addEventListener('click', () => switchView(r.view));
+    const top = document.createElement('span');
+    top.className = 'stat-top';
+    const mark = document.createElement('span');
+    mark.className = 'tile-icon';
+    mark.append(svgIcon(TILE_ICONS[r.icon]));
+    const tag = document.createElement('span');
+    tag.className = 'stat-tag';
+    tag.textContent = r.tag;
+    top.append(mark, tag);
+    const hint = document.createElement('span');
+    hint.className = 'stat-hint';
+    hint.textContent = r.hint;
     const dd = document.createElement('dd');
     dd.className = 'tnum';
     dd.textContent = String(r.value);
     const dt = document.createElement('dt');
     dt.textContent = r.label;
-    cell.append(dd, dt);
+    cell.append(top, dd, dt, hint);
     overviewSummary.append(cell);
   }
 }
@@ -943,6 +1016,12 @@ function wireUrlForm(form, input, submitBtn) {
 
 for (const btn of navButtons) {
   btn.addEventListener('click', () => switchView(btn.dataset.view));
+}
+
+renderQuickActions();
+document.getElementById('hero-scan-btn').addEventListener('click', () => topbarScanBtn.click());
+for (const el of document.querySelectorAll('[data-goto]')) {
+  el.addEventListener('click', () => switchView(el.dataset.goto));
 }
 
 topbarScanBtn.addEventListener('click', async () => {
