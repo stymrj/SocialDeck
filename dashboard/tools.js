@@ -3,7 +3,7 @@ import { downloadTextFile } from '../shared/storage-service.js';
 import { showToast } from '../shared/toast.js';
 import { filterItems, INSTAGRAM_TOOLS, itemsToCsv, TOOL_GROUPS } from '../shared/tools/catalog.js';
 import { createInstagramClient } from '../shared/tools/instagram.js';
-import { abortableSleep, estimateDurationMs, PACE_PRESETS, runBatch } from '../shared/tools/runner.js';
+import { abortableSleep, estimateDurationMs, FatalToolError, PACE_PRESETS, runBatch } from '../shared/tools/runner.js';
 import { button, icon, openAndScan, platformMark, relativeTime } from '../shared/ui.js';
 
 const PAGE_SIZE = 200;
@@ -50,10 +50,13 @@ const state = {
   shown: PAGE_SIZE,
   loading: null,
   running: null,
+  ownerId: null, // Instagram account the loaded list belongs to
 };
 
 const USER_FLAGS = [['all', 'Everyone'], ['not-verified', 'Not verified'], ['verified', 'Verified'], ['private', 'Private'], ['public', 'Public']];
 const POST_FLAGS = [['all', 'All posts'], ['photo', 'Photos'], ['video', 'Videos']];
+
+const ACCOUNT_CHANGED = 'The Instagram account changed since this list was loaded. Load the list again.';
 
 function plural(count, noun) {
   return `${count} ${noun}${count === 1 ? '' : 's'}`;
@@ -124,6 +127,15 @@ async function renderAccount() {
     session = await client.getSession();
   } catch {
     session = null;
+  }
+  if (state.loaded && !state.running && state.ownerId && session?.userId !== state.ownerId) {
+    state.items = [];
+    state.selected.clear();
+    state.outcome.clear();
+    state.loaded = false;
+    loadBtn.textContent = 'Load list';
+    renderList();
+    statusEl.textContent = ACCOUNT_CHANGED;
   }
   const pill = document.createElement('span');
   pill.className = 'status-pill';
@@ -349,6 +361,8 @@ async function loadList() {
   statusEl.textContent = 'Loading from Instagram…';
   renderList();
   try {
+    const { userId } = await client.getSession();
+    state.ownerId = userId;
     const items = await tool.load(client, {
       signal: controller.signal,
       sleep: abortableSleep,
@@ -357,6 +371,7 @@ async function loadList() {
       },
     });
     if (state.tool !== tool) return;
+    if ((await client.getSession()).userId !== userId) throw new Error(ACCOUNT_CHANGED);
     state.items = items;
     state.loaded = true;
     if (controller.signal.aborted) showToast(`Loading stopped. ${items.length} loaded.`);
@@ -418,7 +433,13 @@ async function startRun() {
   stopBtn.disabled = false;
   renderList();
 
-  const perform = client.actions[tool.action];
+  const action = client.actions[tool.action];
+  const ownerId = state.ownerId;
+  // The list belongs to the account that loaded it; never act on it as another account.
+  const perform = async (item) => {
+    if ((await client.getSession()).userId !== ownerId) throw new FatalToolError(ACCOUNT_CHANGED, 'account-changed');
+    return action(item);
+  };
   const summary = await runBatch({
     items: targets,
     perform,
@@ -500,7 +521,7 @@ window.addEventListener('beforeunload', (event) => {
   if (state.running) event.preventDefault();
 });
 chrome.cookies.onChanged.addListener((change) => {
-  if (change.cookie.domain.endsWith('instagram.com') && change.cookie.name === 'sessionid') void renderAccount();
+  if (change.cookie.domain.endsWith('instagram.com') && ['sessionid', 'ds_user_id'].includes(change.cookie.name)) void renderAccount();
 });
 
 document.addEventListener('DOMContentLoaded', async () => {
