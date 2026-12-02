@@ -33,6 +33,11 @@
         <button type="button" class="btn btn-primary btn-block" id="scan-tab-btn" hidden>Scan this page</button>
         <div class="launch-grid" id="launch-grid" hidden></div>
       </div>
+      <form class="url-launch" id="url-form">
+        <label class="visually-hidden" for="url-input">Link or username to open and scan</label>
+        <input type="text" id="url-input" class="input" placeholder="Paste a link or @username" autocomplete="off" spellcheck="false">
+        <button type="submit" class="btn">Open</button>
+      </form>
       <label class="switch" title="Scrolls the page to load more posts before collecting">
         <input type="checkbox" id="deep-toggle">
         <span>Deep scan (scroll for more)</span>

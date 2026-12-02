@@ -175,6 +175,24 @@ scanTabBtn.addEventListener('click', async () => {
   activeTabInfo.textContent = res?.error || 'Could not scan this tab. Reload the page and try again.';
 });
 
+document.getElementById('url-form').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const input = document.getElementById('url-input');
+  const value = input.value.trim();
+  if (!value) {
+    input.focus();
+    return;
+  }
+  openSidePanelNow();
+  const res = await openAndScan({ url: value, deep: deepToggle.checked });
+  // Reached only when the popup stayed open, i.e. the link was rejected.
+  if (res && !res.ok) {
+    activeTabPill.dataset.tone = 'warn';
+    activeTabPill.textContent = 'Check the link';
+    activeTabInfo.textContent = res.error;
+  }
+});
+
 deepToggle.addEventListener('change', () => {
   void setPreferences({ deepScan: deepToggle.checked });
 });
