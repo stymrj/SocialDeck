@@ -166,3 +166,9 @@ test('filterItems and itemsToCsv', () => {
   assert.deepEqual(filterItems(list, { hideProtected: true, protectedIds: new Set(['1']) }).map((i) => i.id), ['2']);
   assert.ok(itemsToCsv(list).includes('"Be ""B"""'));
 });
+
+test('itemsToCsv neutralises spreadsheet formulas', () => {
+  const csv = itemsToCsv([{ id: '1', title: '=HYPERLINK("http://x","y")', subtitle: '@sum', url: '-1+1' }]);
+  const row = csv.split('\r\n')[1];
+  assert.equal(row, `"1","'=HYPERLINK(""http://x"",""y"")","'@sum","'-1+1"`);
+});

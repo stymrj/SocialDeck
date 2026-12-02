@@ -193,10 +193,17 @@ export function filterItems(items, { query = '', flag = 'all', from = 0, to = 0,
   });
 }
 
+/** Quotes a cell and neutralises spreadsheet formulas (a leading = + - @ tab or CR). */
+function csvCell(value) {
+  let text = String(value ?? '');
+  if (/^[=+\-@\t\r]/.test(text)) text = `'${text}`;
+  return `"${text.replace(/"/g, '""')}"`;
+}
+
 export function itemsToCsv(items) {
   const rows = [['id', 'title', 'subtitle', 'url']];
   for (const item of items) rows.push([item.id, item.title, item.subtitle, item.url]);
   return rows
-    .map((cols) => cols.map((c) => `"${String(c ?? '').replace(/"/g, '""')}"`).join(','))
+    .map((cols) => cols.map(csvCell).join(','))
     .join('\r\n');
 }
