@@ -255,7 +255,8 @@ function mergeDirectVideos(snapshot, videos) {
     height: 0,
     isBlobStream: false,
     source: 'page-data',
-    postUrl: video.id ? `https://www.facebook.com/watch/?v=${video.id}` : snapshot.url,
+    // Without an id there is no link to this video; the page URL would point at the whole feed.
+    postUrl: video.id ? `https://www.facebook.com/watch/?v=${video.id}` : '',
   }));
   const posters = new Set(direct.map((item) => item.posterUrl).filter(Boolean));
   const items = snapshot.mediaItems ?? [];
