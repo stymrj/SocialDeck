@@ -5,6 +5,7 @@
   --bg: #090b12;
   --bg-glow-a: rgb(109 94 252 / 0.20);
   --bg-glow-b: rgb(255 92 138 / 0.12);
+  --bg-glow-c: rgb(56 189 248 / 0.08);
   --surface: #11141e;
   --surface-2: #171b28;
   --surface-3: #1e2333;
@@ -58,9 +59,10 @@
 
 :root[data-theme='light'] {
   color-scheme: light;
-  --bg: #f4f5fb;
-  --bg-glow-a: rgb(109 94 252 / 0.13);
-  --bg-glow-b: rgb(255 92 138 / 0.09);
+  --bg: #f6f5ff;
+  --bg-glow-a: rgb(109 94 252 / 0.22);
+  --bg-glow-b: rgb(255 92 138 / 0.18);
+  --bg-glow-c: rgb(56 189 248 / 0.18);
   --surface: #ffffff;
   --surface-2: #f6f7fc;
   --surface-3: #eceef7;
@@ -120,6 +122,7 @@ body {
   background:
     radial-gradient(900px 520px at 100% -10%, var(--bg-glow-a), transparent 62%),
     radial-gradient(760px 480px at -10% 105%, var(--bg-glow-b), transparent 60%),
+    radial-gradient(680px 420px at 45% -15%, var(--bg-glow-c), transparent 60%),
     var(--bg);
   background-attachment: fixed;
 }
@@ -606,6 +609,18 @@ code {
   text-align: start;
   cursor: pointer;
   transition: transform 0.16s var(--ease), border-color 0.16s, background-color 0.16s;
+}
+
+.launch-tile[data-platform='instagram'] {
+  background: linear-gradient(120deg, rgb(250 126 30 / 0.12), rgb(214 41 118 / 0.12) 55%, rgb(79 91 213 / 0.12));
+}
+
+.launch-tile[data-platform='facebook'] {
+  background: rgb(24 119 242 / 0.11);
+}
+
+.launch-tile[data-platform='threads'] {
+  background: color-mix(in srgb, var(--ink) 7%, var(--surface));
 }
 
 .launch-tile:hover:not(:disabled) {

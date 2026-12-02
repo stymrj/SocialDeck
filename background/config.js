@@ -19,7 +19,7 @@ export const STORAGE_KEYS = Object.freeze({
 
 export const DEFAULT_PREFERENCES = Object.freeze({
   defaultComposerPlatform: 'threads',
-  theme: 'dark',
+  appearance: 'light',
   deepScan: false,
 });
 

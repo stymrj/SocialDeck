@@ -693,3 +693,49 @@ body {
     flex-wrap: wrap;
   }
 }
+
+/* Colour accents */
+.stat-card:nth-child(1) {
+  --tint: var(--brand);
+}
+
+.stat-card:nth-child(2) {
+  --tint: var(--brand-3);
+}
+
+.stat-card:nth-child(3) {
+  --tint: var(--info);
+}
+
+.stat-card:nth-child(4) {
+  --tint: var(--ok);
+}
+
+.stat-card {
+  border-color: color-mix(in srgb, var(--tint) 30%, transparent);
+  background: color-mix(in srgb, var(--tint) 11%, var(--surface));
+}
+
+.stat-card dd {
+  color: var(--tint);
+}
+
+.platform-card::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto 0;
+  block-size: 4px;
+  background: var(--gradient);
+}
+
+.platform-card[data-platform='facebook']::before {
+  background: var(--fb);
+}
+
+.platform-card[data-platform='instagram']::before {
+  background: var(--ig);
+}
+
+.platform-card[data-platform='threads']::before {
+  background: var(--th);
+}
