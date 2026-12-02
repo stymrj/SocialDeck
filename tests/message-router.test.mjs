@@ -251,17 +251,18 @@ test('OPEN_AND_SCAN does not reuse a tab whose query string points at other cont
 });
 
 test('scanning a Facebook video page replaces the stream placeholder with the MP4 file', async () => {
-  const snap = {
+  const makeSnap = (url) => ({
     platform: 'facebook',
     title: 'Video',
-    url: 'https://www.facebook.com/watch/?v=111',
+    url,
     mediaItems: [
       { kind: 'image', url: 'https://scontent.xx.fbcdn.net/i.jpg', isBlobStream: false },
       { kind: 'video', url: 'https://scontent.xx.fbcdn.net/cover.jpg', posterUrl: '', isBlobStream: true },
     ],
     postLinks: [],
-  };
-  const scriptText = '"browser_native_sd_url":"https:\\/\\/video.xx.fbcdn.net\\/v\\/a_sd.mp4","browser_native_hd_url":"https:\\/\\/video.xx.fbcdn.net\\/v\\/a_hd.mp4"';
+  });
+  const snap = makeSnap('https://www.facebook.com/watch/?v=111');
+  const scriptText = 'dash_mpd_debug.mpd?v=111&x","browser_native_sd_url":"https:\\/\\/video.xx.fbcdn.net\\/v\\/a_sd.mp4","browser_native_hd_url":"https:\\/\\/video.xx.fbcdn.net\\/v\\/a_hd.mp4"';
   let call = 0;
   const res = await handleInternalMessage(
     { type: MESSAGE_TYPES.SCAN_TAB, tabId: 4 },
@@ -278,4 +279,19 @@ test('scanning a Facebook video page replaces the stream placeholder with the MP
     ['image', 'https://scontent.xx.fbcdn.net/i.jpg', false],
   ]);
   assert.equal(res.snapshot.mediaItems[0].alt, 'Video (HD)');
+  assert.equal(res.snapshot.mediaItems[0].postUrl, 'https://www.facebook.com/watch/?v=111');
+
+  // A file for a different video must not remove the stream that was scanned.
+  call = 0;
+  const other = makeSnap('https://www.facebook.com/watch/?v=999');
+  const kept = await handleInternalMessage(
+    { type: MESSAGE_TYPES.SCAN_TAB, tabId: 4 },
+    {},
+    {
+      tabsApi: { get: async () => ({ id: 4, url: other.url }) },
+      scriptingApi: { executeScript: async () => [{ result: call++ === 0 ? other : scriptText }] },
+      storageApi: { get: async () => ({}), set: async () => {} },
+    },
+  );
+  assert.deepEqual(kept.snapshot.mediaItems.map((m) => m.isBlobStream), [false, false, true]);
 });

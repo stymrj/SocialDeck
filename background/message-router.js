@@ -246,6 +246,7 @@ function tabUrlKey(url) {
 function mergeDirectVideos(snapshot, videos) {
   if (videos.length === 0) return;
   const direct = videos.map((video) => ({
+    id: video.id,
     kind: 'video',
     url: video.url,
     posterUrl: video.posterUrl,
@@ -259,12 +260,20 @@ function mergeDirectVideos(snapshot, videos) {
   const posters = new Set(direct.map((item) => item.posterUrl).filter(Boolean));
   const items = snapshot.mediaItems ?? [];
   const streams = items.filter((item) => item.kind === 'video' && item.isBlobStream);
-  // One stream and one file on the page are the same video.
-  const samePage = streams.length === 1 && direct.length === 1;
-  const rest = items.filter((item) => !streams.includes(item) || !(samePage || posters.has(item.posterUrl)));
-  // The page data does not always carry a thumbnail; the player's cover is the same picture.
-  if (direct.length === 1 && !direct[0].posterUrl) {
-    direct[0].posterUrl = (samePage && streams[0].posterUrl) || snapshot.coverUrl || '';
+  const mentions = (url, id) => Boolean(id) && String(url ?? '').includes(id);
+  // A stream is replaced only by a file known to be the same video: same cover, or same video id.
+  const replaced = (stream) => direct.some((video) => (
+    (stream.posterUrl && posters.has(stream.posterUrl))
+    || mentions(stream.postUrl, video.id)
+    || (streams.length === 1 && direct.length === 1 && mentions(snapshot.url, video.id))
+  ));
+  const rest = items.filter((item) => !streams.includes(item) || !replaced(item));
+  // The page data does not always carry a thumbnail; on the video's own page the page cover is it.
+  for (const video of direct) {
+    if (!video.posterUrl && mentions(snapshot.url, video.id)) {
+      video.posterUrl = (streams.length === 1 && streams[0].posterUrl) || snapshot.coverUrl || '';
+    }
+    delete video.id;
   }
   snapshot.mediaItems = [...direct, ...rest];
 }
