@@ -41,13 +41,16 @@ export function extractFacebookVideos(text) {
 
   const seen = new Set();
   const videos = [];
-  for (const entry of found) {
+  for (const [index, entry] of found.entries()) {
     const url = entry.hd || entry.sd;
     if (!url || seen.has(pathOf(url))) continue;
     seen.add(pathOf(url));
-    const before = text.slice(Math.max(0, entry.start - 6000), entry.start);
+    // Metadata is read only between the neighbouring videos, so it cannot come from one of them.
+    const floor = index > 0 ? found[index - 1].end : 0;
+    const ceiling = index + 1 < found.length ? found[index + 1].start : text.length;
+    const before = text.slice(Math.max(floor, entry.start - 6000), entry.start);
     const ids = [...before.matchAll(/dash_mpd_debug\.mpd\?v=(\d+)/g)];
-    const after = text.slice(entry.end, entry.end + 6000);
+    const after = text.slice(entry.end, Math.min(ceiling, entry.end + 6000));
     const poster = after.match(new RegExp(`"preferred_thumbnail":\\{"image":\\{"uri":(${STRING})`));
     videos.push({
       id: ids.length ? ids[ids.length - 1][1] : '',

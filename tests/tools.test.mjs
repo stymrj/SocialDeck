@@ -267,4 +267,14 @@ test('extractFacebookVideos finds complete MP4 files and prefers HD', async () =
   assert.equal(videos[0].sdUrl, 'https://video.xx.fbcdn.net/v/a_sd.mp4?oh=1&oe=2');
   assert.equal(videos[0].posterUrl, 'https://scontent.xx.fbcdn.net/t/111.jpg');
   assert.deepEqual(extractFacebookVideos('nothing here'), []);
+
+  // Two videos close together: the second has no id or cover of its own and must not borrow them.
+  const near = `${one('555', '"https:\\/\\/video.xx.fbcdn.net\\/v\\/c.mp4"', 'null')}`
+    + '"browser_native_sd_url":"https:\\/\\/video.xx.fbcdn.net\\/v\\/d.mp4","browser_native_hd_url":null'
+    + `${one('666', '"https:\\/\\/video.xx.fbcdn.net\\/v\\/e.mp4"', 'null')}`;
+  assert.deepEqual(extractFacebookVideos(near).map((v) => [v.id, v.posterUrl.split('/').pop()]), [
+    ['555', '555.jpg'],
+    ['', ''],
+    ['666', '666.jpg'],
+  ]);
 });
