@@ -208,7 +208,7 @@ async function openPlatformTab(message, deps) {
     .filter((tab) => detectPlatformFromUrl(tab.url) === platform)
     .sort((x, y) => (y.lastAccessed ?? 0) - (x.lastAccessed ?? 0));
 
-  const sameUrl = (tab) => stripTrailingSlash(tab.url) === stripTrailingSlash(targetUrl);
+  const sameUrl = (tab) => tabUrlKey(tab.url) === tabUrlKey(targetUrl);
   const existing = message.url ? open.find(sameUrl) : open[0];
 
   if (existing?.id) {
@@ -227,8 +227,15 @@ async function openPlatformTab(message, deps) {
   return { ok: true, tabId: created.id, created: true, navigated: true, platform };
 }
 
-function stripTrailingSlash(url) {
-  return String(url ?? '').replace(/[#?].*$/, '').replace(/\/+$/, '');
+// The query string stays in the key: Facebook addresses photos, stories and profiles
+// by query parameter (photo.php?fbid=…), so only the hash and a trailing slash are ignored.
+function tabUrlKey(url) {
+  try {
+    const parsed = new URL(url);
+    return `${parsed.host.replace(/^www\./, '')}${parsed.pathname.replace(/\/+$/, '')}${parsed.search}`;
+  } catch {
+    return String(url ?? '');
+  }
 }
 
 /**

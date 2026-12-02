@@ -230,3 +230,22 @@ test('SCAN_TAB without a tab id falls back to the most recent social tab', async
   assert.equal(res.ok, true);
   assert.equal(scanned, 7);
 });
+
+test('OPEN_AND_SCAN does not reuse a tab whose query string points at other content', async () => {
+  const created = [];
+  const res = await handleInternalMessage(
+    { type: MESSAGE_TYPES.OPEN_AND_SCAN, url: 'https://www.facebook.com/photo.php?fbid=222', scan: false },
+    {},
+    {
+      tabsApi: {
+        query: async () => [{ id: 3, url: 'https://www.facebook.com/photo.php?fbid=111' }],
+        create: async (props) => {
+          created.push(props.url);
+          return { id: 8 };
+        },
+      },
+    },
+  );
+  assert.equal(res.created, true);
+  assert.deepEqual(created, ['https://www.facebook.com/photo.php?fbid=222']);
+});
