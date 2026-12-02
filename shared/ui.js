@@ -125,7 +125,7 @@ export function scanTab(tabId, { deep = false } = {}) {
 /** Applies the saved theme and keeps every open SocialDeck surface in sync. */
 export async function initTheme(toggleBtn = null) {
   const apply = (theme) => {
-    const resolved = theme === 'light' ? 'light' : 'dark';
+    const resolved = theme === 'dark' ? 'dark' : 'light';
     document.documentElement.dataset.theme = resolved;
     if (toggleBtn) {
       toggleBtn.replaceChildren(icon(resolved === 'dark' ? 'sun' : 'moon', 16));
@@ -134,18 +134,18 @@ export async function initTheme(toggleBtn = null) {
       toggleBtn.setAttribute('aria-label', label);
     }
   };
-  apply((await getPreferences()).theme);
+  apply((await getPreferences()).appearance);
 
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area === 'local' && changes[STORAGE_KEYS.PREFERENCES]) {
-      apply(changes[STORAGE_KEYS.PREFERENCES].newValue?.theme);
+      apply(changes[STORAGE_KEYS.PREFERENCES].newValue?.appearance);
     }
   });
 
   toggleBtn?.addEventListener('click', async () => {
     const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
     apply(next);
-    await setPreferences({ theme: next });
+    await setPreferences({ appearance: next });
   });
 }
 
