@@ -198,9 +198,26 @@ export async function extractPageSnapshot(options) {
     url: location.href,
     profileHint: heading || ogTitle || '',
     description: ogDesc.slice(0, 280),
+    coverUrl: ogImage.startsWith('https://') ? ogImage : '',
     mediaItems,
     postLinks,
     deep,
     scannedAt: new Date().toISOString(),
   };
+}
+
+/**
+ * Self-contained, read-only. Returns the text of the page's script tags that describe
+ * videos, so the extension can find complete MP4 files for streamed Facebook videos.
+ */
+export function collectVideoScriptText() {
+  const MAX_CHARS = 6_000_000;
+  let out = '';
+  for (const script of document.scripts) {
+    const text = script.textContent || '';
+    if (!text.includes('browser_native_')) continue;
+    out += `${text}\n`;
+    if (out.length >= MAX_CHARS) break;
+  }
+  return out.slice(0, MAX_CHARS);
 }

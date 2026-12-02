@@ -249,3 +249,33 @@ test('OPEN_AND_SCAN does not reuse a tab whose query string points at other cont
   assert.equal(res.created, true);
   assert.deepEqual(created, ['https://www.facebook.com/photo.php?fbid=222']);
 });
+
+test('scanning a Facebook video page replaces the stream placeholder with the MP4 file', async () => {
+  const snap = {
+    platform: 'facebook',
+    title: 'Video',
+    url: 'https://www.facebook.com/watch/?v=111',
+    mediaItems: [
+      { kind: 'image', url: 'https://scontent.xx.fbcdn.net/i.jpg', isBlobStream: false },
+      { kind: 'video', url: 'https://scontent.xx.fbcdn.net/cover.jpg', posterUrl: '', isBlobStream: true },
+    ],
+    postLinks: [],
+  };
+  const scriptText = '"browser_native_sd_url":"https:\\/\\/video.xx.fbcdn.net\\/v\\/a_sd.mp4","browser_native_hd_url":"https:\\/\\/video.xx.fbcdn.net\\/v\\/a_hd.mp4"';
+  let call = 0;
+  const res = await handleInternalMessage(
+    { type: MESSAGE_TYPES.SCAN_TAB, tabId: 4 },
+    {},
+    {
+      tabsApi: { get: async () => ({ id: 4, url: snap.url }) },
+      scriptingApi: { executeScript: async () => [{ result: call++ === 0 ? snap : scriptText }] },
+      storageApi: { get: async () => ({}), set: async () => {} },
+    },
+  );
+  assert.equal(res.ok, true);
+  assert.deepEqual(res.snapshot.mediaItems.map((m) => [m.kind, m.url, m.isBlobStream]), [
+    ['video', 'https://video.xx.fbcdn.net/v/a_hd.mp4', false],
+    ['image', 'https://scontent.xx.fbcdn.net/i.jpg', false],
+  ]);
+  assert.equal(res.snapshot.mediaItems[0].alt, 'Video (HD)');
+});

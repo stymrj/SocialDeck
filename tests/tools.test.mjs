@@ -244,3 +244,27 @@ test('threads actions post to the expected endpoints and every tool has an actio
   assert.equal(calls[1].init.body, 'original_media_id=20');
   assert.ok(calls.every((c) => c.init.method === 'POST' && c.init.headers['X-CSRFToken'] === 'tok'));
 });
+
+test('extractFacebookVideos finds complete MP4 files and prefers HD', async () => {
+  const { extractFacebookVideos } = await import('../shared/tools/facebook-video.js');
+  const one = (id, sd, hd) => `{"url":"https:\\/\\/www.facebook.com\\/dash_mpd_debug.mpd?v=${id}&dummy=.mpd",`
+    + `"browser_native_sd_url":${sd},"browser_native_hd_url":${hd}},"preferred_thumbnail":{"image":{"uri":"https:\\/\\/scontent.xx.fbcdn.net\\/t\\/${id}.jpg"}}`;
+  const text = [
+    one('111', '"https:\\/\\/video.xx.fbcdn.net\\/v\\/a_sd.mp4?oh=1\\u0026oe=2"', '"https:\\/\\/video.xx.fbcdn.net\\/v\\/a_hd.mp4?oh=3"'),
+    'x'.repeat(7000),
+    one('222', '"https:\\/\\/video.xx.fbcdn.net\\/v\\/b_sd.mp4"', 'null'),
+    'x'.repeat(7000),
+    // The same file again with a different signature is not a second video.
+    one('111', 'null', '"https:\\/\\/video.xx.fbcdn.net\\/v\\/a_hd.mp4?oh=9"'),
+    one('333', 'null', 'null'),
+    one('444', '"javascript:alert(1)"', 'null'),
+  ].join('');
+  const videos = extractFacebookVideos(text);
+  assert.deepEqual(videos.map((v) => [v.id, v.quality, v.url]), [
+    ['111', 'HD', 'https://video.xx.fbcdn.net/v/a_hd.mp4?oh=3'],
+    ['222', 'SD', 'https://video.xx.fbcdn.net/v/b_sd.mp4'],
+  ]);
+  assert.equal(videos[0].sdUrl, 'https://video.xx.fbcdn.net/v/a_sd.mp4?oh=1&oe=2');
+  assert.equal(videos[0].posterUrl, 'https://scontent.xx.fbcdn.net/t/111.jpg');
+  assert.deepEqual(extractFacebookVideos('nothing here'), []);
+});

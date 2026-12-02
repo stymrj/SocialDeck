@@ -8,7 +8,8 @@ import {
 } from '../shared/platform-utils.js';
 import { MESSAGE_TYPES, STORAGE_KEYS } from './config.js';
 import { getSessionStatuses } from './session-service.js';
-import { extractPageSnapshot } from './page-inspector.js';
+import { collectVideoScriptText, extractPageSnapshot } from './page-inspector.js';
+import { extractFacebookVideos } from '../shared/tools/facebook-video.js';
 
 export { normalizeSocialInput };
 
@@ -241,6 +242,33 @@ function tabUrlKey(url) {
   }
 }
 
+/** Puts complete video files first and drops the stream placeholders they replace. */
+function mergeDirectVideos(snapshot, videos) {
+  if (videos.length === 0) return;
+  const direct = videos.map((video) => ({
+    kind: 'video',
+    url: video.url,
+    posterUrl: video.posterUrl,
+    alt: `Video (${video.quality})`,
+    width: 0,
+    height: 0,
+    isBlobStream: false,
+    source: 'page-data',
+    postUrl: video.id ? `https://www.facebook.com/watch/?v=${video.id}` : snapshot.url,
+  }));
+  const posters = new Set(direct.map((item) => item.posterUrl).filter(Boolean));
+  const items = snapshot.mediaItems ?? [];
+  const streams = items.filter((item) => item.kind === 'video' && item.isBlobStream);
+  // One stream and one file on the page are the same video.
+  const samePage = streams.length === 1 && direct.length === 1;
+  const rest = items.filter((item) => !streams.includes(item) || !(samePage || posters.has(item.posterUrl)));
+  // The page data does not always carry a thumbnail; the player's cover is the same picture.
+  if (direct.length === 1 && !direct[0].posterUrl) {
+    direct[0].posterUrl = (samePage && streams[0].posterUrl) || snapshot.coverUrl || '';
+  }
+  snapshot.mediaItems = [...direct, ...rest];
+}
+
 async function scanTab(targetTab, message, deps) {
   if (!targetTab?.id || !targetTab.url) {
     return {
@@ -278,6 +306,18 @@ async function scanTab(targetTab, message, deps) {
   const snapshot = results?.[0]?.result ?? null;
   if (!snapshot) {
     return { ok: false, code: 'SCAN_FAILED', error: 'Could not read content from this tab.', tabId: targetTab.id };
+  }
+
+  if (platform === 'facebook') {
+    try {
+      const scripts = await scriptingApi.executeScript({
+        target: { tabId: targetTab.id },
+        func: deps.collectVideoScriptText ?? collectVideoScriptText,
+      });
+      mergeDirectVideos(snapshot, extractFacebookVideos(scripts?.[0]?.result ?? ''));
+    } catch {
+      // The scan result is still useful without direct video files.
+    }
   }
 
   const storageApi = deps.storageApi ?? chrome.storage.local;
