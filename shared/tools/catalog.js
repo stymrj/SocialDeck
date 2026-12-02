@@ -1,6 +1,19 @@
 import { differenceById, loadAll } from './instagram.js';
 
 /**
+ * Items of one list that are missing from another. Both lists must be complete: a
+ * half-read second list would make accounts on its unread pages look absent.
+ */
+const onlyIn = (base, other) => async (client, options = {}) => {
+  const first = await loadAll(client.sources[base], options);
+  const second = await loadAll(client.sources[other], { ...options, onProgress: undefined });
+  if (options.signal?.aborted) {
+    throw new Error('Loading was stopped before both lists were read, so the comparison would be wrong. Load again and let it finish.');
+  }
+  return differenceById(first, second);
+};
+
+/**
  * Tool catalogue. A tool is "load a list, pick items, run one action on each".
  * `load(client, options)` returns the items; `action` names the client action to run.
  * `confirmed: false` means the request shape has not been checked against a signed-in
@@ -24,11 +37,7 @@ export const INSTAGRAM_TOOLS = Object.freeze([
     group: 'Following',
     title: 'Unfollow non-followers',
     desc: "Find accounts that don't follow you back and unfollow them.",
-    load: async (client, options) => {
-      const following = await loadAll(client.sources.following, options);
-      const followers = await loadAll(client.sources.followers, { ...options, onProgress: undefined });
-      return differenceById(following, followers);
-    },
+    load: onlyIn('following', 'followers'),
     action: 'unfollow',
     verb: 'Unfollow',
     noun: 'account',
@@ -68,11 +77,7 @@ export const INSTAGRAM_TOOLS = Object.freeze([
     group: 'Followers',
     title: 'Follow back',
     desc: "Follow the accounts that follow you and you don't follow yet.",
-    load: async (client, options) => {
-      const followers = await loadAll(client.sources.followers, options);
-      const following = await loadAll(client.sources.following, { ...options, onProgress: undefined });
-      return differenceById(followers, following);
-    },
+    load: onlyIn('followers', 'following'),
     action: 'follow',
     verb: 'Follow',
     noun: 'account',

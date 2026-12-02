@@ -172,3 +172,17 @@ test('itemsToCsv neutralises spreadsheet formulas', () => {
   const row = csv.split('\r\n')[1];
   assert.equal(row, `"1","'=HYPERLINK(""http://x"",""y"")","'@sum","'-1+1"`);
 });
+
+test('comparison tools refuse a half-read list instead of reporting false non-followers', async () => {
+  const { client } = fakeClient({
+    'friendships/42/following/?count=100': { body: { users: [{ pk: 1, username: 'a' }, { pk: 2, username: 'b' }] } },
+    'friendships/42/followers/?count=100': { body: { users: [{ pk: 2, username: 'b' }] } },
+  });
+  const controller = new AbortController();
+  // Stop arrives while the first list is still loading, so the second is never read.
+  const load = INSTAGRAM_TOOLS.find((t) => t.id === 'ig-unfollow-non-followers').load(client, {
+    signal: controller.signal,
+    onProgress: () => controller.abort(),
+  });
+  await assert.rejects(load, /stopped before both lists/);
+});
