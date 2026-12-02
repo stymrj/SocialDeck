@@ -283,7 +283,7 @@ test('scanning a Facebook video page replaces the stream placeholder with the MP
 
   // A file for a different video must not remove the stream that was scanned.
   call = 0;
-  const other = makeSnap('https://www.facebook.com/watch/?v=999');
+  const other = makeSnap('https://www.facebook.com/watch/?v=1119');
   const kept = await handleInternalMessage(
     { type: MESSAGE_TYPES.SCAN_TAB, tabId: 4 },
     {},

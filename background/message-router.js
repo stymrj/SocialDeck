@@ -261,7 +261,8 @@ function mergeDirectVideos(snapshot, videos) {
   const posters = new Set(direct.map((item) => item.posterUrl).filter(Boolean));
   const items = snapshot.mediaItems ?? [];
   const streams = items.filter((item) => item.kind === 'video' && item.isBlobStream);
-  const mentions = (url, id) => Boolean(id) && String(url ?? '').includes(id);
+  // The id must be a whole number in the URL, not the start or end of a longer one.
+  const mentions = (url, id) => Boolean(id) && new RegExp(`(^|\\D)${id}(\\D|$)`).test(String(url ?? ''));
   // A stream is replaced only by a file known to be the same video: same cover, or same video id.
   const replaced = (stream) => direct.some((video) => (
     (stream.posterUrl && posters.has(stream.posterUrl))
