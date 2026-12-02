@@ -1,4 +1,4 @@
-/* SocialDeck design system: light by default, dark via <html data-theme="dark">. */
+/* SocialDeck design system. Pages ship with <html data-theme="light">; without it the dark tokens apply. */
 :root {
   color-scheme: dark;
 
