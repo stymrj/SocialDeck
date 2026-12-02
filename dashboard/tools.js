@@ -543,6 +543,8 @@ runBtn.addEventListener('click', () => {
 });
 stopBtn.addEventListener('click', () => {
   state.running?.abort();
+  // Clients that work through a page can also halt the item in progress.
+  void site.client.cancel?.();
   stopBtn.disabled = true;
 });
 window.addEventListener('beforeunload', (event) => {

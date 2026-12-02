@@ -348,6 +348,14 @@ test('Facebook client actions open the right page, send the button steps and map
   result = null;
   await assert.rejects(client.actions.unfollow({ id: 'a', url: 'https://www.facebook.com/a' }), /helper window/);
 
+  // Stop pressed while the page loads: the item is not touched.
+  result = { ok: true };
+  const sent = commands.length;
+  const pending = client.actions.unfriend({ id: 'z', url: 'https://www.facebook.com/z' });
+  await client.cancel();
+  await assert.rejects(pending, /Stopped before/);
+  assert.equal(commands.filter((c) => c?.type === 'act').length, commands.slice(0, sent).filter((c) => c?.type === 'act').length);
+
   cookie = null;
   await assert.rejects(client.getSession(), (error) => error.fatal && error.code === 'signed-out');
   await assert.rejects(client.actions.unfriend({ id: 'a', url: 'https://www.facebook.com/a' }), (error) => error.code === 'signed-out');

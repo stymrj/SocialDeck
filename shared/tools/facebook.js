@@ -141,6 +141,11 @@ export async function facebookPage(command) {
     return { ok: true, items };
   }
 
+  // Set from the extension when the user presses Stop; checked before every click.
+  globalThis.socialDeckStop = false;
+  const stopped = () => globalThis.socialDeckStop === true;
+  const STOPPED = { ok: false, error: 'Stopped before this item was changed.' };
+
   const clicked = new Set();
   const clickNamed = async (step) => {
     const labels = step.labels.map((label) => label.toLowerCase());
@@ -165,6 +170,7 @@ export async function facebookPage(command) {
         }));
       const hit = named.find((entry) => entry.names.some((name) => labels.includes(name)))
         ?? named.find((entry) => entry.names.some((name) => labels.some((label) => name.startsWith(`${label} `))));
+      if (stopped()) return 'stopped';
       if (hit) {
         hit.el.scrollIntoView({ block: 'center' });
         hit.el.click();
@@ -181,6 +187,7 @@ export async function facebookPage(command) {
   const openRow = async (step) => {
     let idle = 0;
     for (let round = 0; round < 60; round++) {
+      if (stopped()) return 'stopped';
       const row = activityRows().find((entry) => entry.item.id === step.key);
       if (row) {
         row.button.scrollIntoView({ block: 'center' });
@@ -196,6 +203,7 @@ export async function facebookPage(command) {
   };
 
   for (const step of command.steps) {
+    if (stopped()) return STOPPED;
     if (step.type === 'gone') {
       let present = true;
       for (let tries = 0; tries < 20 && present; tries++) {
@@ -209,12 +217,15 @@ export async function facebookPage(command) {
       continue;
     }
     if (step.type === 'row') {
-      if (!(await openRow(step))) {
+      const opened = await openRow(step);
+      if (opened === 'stopped') return STOPPED;
+      if (!opened) {
         return { ok: false, error: 'Could not find this entry on the page any more. Reload the list.' };
       }
       continue;
     }
     const seen = await clickNamed(step);
+    if (seen === 'stopped') return STOPPED;
     if (seen === null || step.optional) continue;
     if (limited()) return { ok: false, fatal: 'rate-limited' };
     const found = seen.length ? ` Buttons found: ${seen.join(', ')}.` : ' No buttons were found there.';
@@ -351,22 +362,27 @@ export function createFacebookClient({ tabsApi, windowsApi, scriptingApi, readCo
     tags: activity('MANAGETAGSBYOTHERSCLUSTER'),
   };
 
-  const onProfile = (steps) => async (item) => {
-    await show(item.url);
+  let cancelled = false;
+  const act = async (steps) => {
+    // Stop can arrive while the page is still loading, before anything is injected.
+    if (cancelled) throw new Error('Stopped before this item was changed.');
     await runInPage({ type: 'act', steps });
   };
+  const onProfile = (steps) => async (item) => {
+    cancelled = false;
+    await show(item.url);
+    await act(steps);
+  };
   const onActivityRow = (menuLabels) => async (item) => {
+    cancelled = false;
     await show(item.listUrl, { reuse: true });
-    await runInPage({
-      type: 'act',
-      steps: [
-        { type: 'row', key: item.id },
-        click('menu', menuLabels),
-        click('dialog', ['Delete', 'Move to trash', 'Move to Recycle bin', 'Move', 'Remove', 'Confirm'], { optional: true, timeout: 3000 }),
-        // The confirmation is optional, so success is the entry leaving the list.
-        { type: 'gone', key: item.id },
-      ],
-    });
+    await act([
+      { type: 'row', key: item.id },
+      click('menu', menuLabels),
+      click('dialog', ['Delete', 'Move to trash', 'Move to Recycle bin', 'Move', 'Remove', 'Confirm'], { optional: true, timeout: 3000 }),
+      // The confirmation is optional, so success is the entry leaving the list.
+      { type: 'gone', key: item.id },
+    ]);
   };
 
   /** Single-item actions. Each resolves on success and throws otherwise. */
@@ -380,5 +396,16 @@ export function createFacebookClient({ tabsApi, windowsApi, scriptingApi, readCo
     removeTag: onActivityRow(['Remove tag']),
   };
 
-  return { getSession, sources, actions };
+  /** Asks the page to make no further clicks for the item it is working on. */
+  async function cancel() {
+    cancelled = true;
+    if (!(await liveTab())) return;
+    try {
+      await scripting().executeScript({ target: { tabId }, func: () => { globalThis.socialDeckStop = true; } });
+    } catch {
+      // The window is gone, so nothing is clicking.
+    }
+  }
+
+  return { getSession, sources, actions, cancel };
 }
