@@ -1,9 +1,8 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="color-scheme" content="light">
   <title>Today &amp; Sessions | SocialDeck</title>
   <link rel="stylesheet" href="../shared/theme.css">
   <link rel="stylesheet" href="dashboard.css">
@@ -14,7 +13,7 @@
   <div class="app-shell">
     <aside class="sidebar" aria-label="Workspace sidebar">
       <div class="sidebar-brand">
-        <img src="../icons/icon-48.png" alt="" width="32" height="32">
+        <img src="../icons/icon-48.png" alt="" width="34" height="34">
         <span class="brand-name">SocialDeck</span>
       </div>
 
@@ -52,48 +51,69 @@
           <span class="status-pill tnum" data-tone="muted">Checking sessions…</span>
         </div>
         <div class="topbar-controls">
-          <button type="button" class="btn btn-ghost btn-sm" id="overview-refresh-btn">Refresh</button>
-          <button type="button" class="btn btn-primary btn-sm" id="topbar-scan-btn">Scan Active Tab</button>
+          <label class="switch" title="Scrolls the page to load more posts before collecting">
+            <input type="checkbox" id="deep-toggle">
+            <span>Deep scan</span>
+          </label>
+          <button type="button" class="btn btn-ghost btn-icon" id="overview-refresh-btn" title="Refresh" aria-label="Refresh"></button>
+          <button type="button" class="btn btn-ghost btn-icon" id="theme-btn"></button>
+          <button type="button" class="btn btn-primary" id="topbar-scan-btn">Scan a page</button>
         </div>
       </header>
 
       <main id="main-content" class="workspace-main" tabindex="-1">
         <!-- View 1: Today & Sessions -->
         <section class="view-section" data-section="overview">
-          <header class="view-header">
-            <div>
-              <h1>Today &amp; Sessions</h1>
-              <p class="view-desc">Browser session status across Facebook, Instagram, and Threads with today’s local activity.</p>
+          <header class="hero">
+            <div class="hero-copy">
+              <p class="eyebrow" id="strip-date-label">Today</p>
+              <h1><span id="hero-greeting">Welcome back.</span> <span class="gradient-text">Your social desk is ready.</span></h1>
+              <p class="view-desc">Open a site and scan it in one click, save what matters, and draft your next post. Everything stays in this browser.</p>
             </div>
+            <dl class="stat-grid" id="overview-summary"></dl>
           </header>
 
-          <section aria-labelledby="day-strip-heading" class="panel">
+          <section aria-labelledby="launch-title" class="panel launch-panel">
             <div class="panel-head">
-              <h2 id="day-strip-heading">Day Strip</h2>
-              <span class="eyebrow tnum" id="strip-date-label">Today</span>
+              <div>
+                <h2 id="launch-title">Open &amp; scan</h2>
+                <p class="muted-text">Not on a social page? Pick one. SocialDeck opens it (or switches to its tab) and scans it.</p>
+              </div>
             </div>
-            <div id="overview-day-strip"></div>
+            <div id="overview-launch"></div>
+            <form class="url-launch" id="overview-url-form">
+              <label class="visually-hidden" for="overview-url-input">Link or username to open and scan</label>
+              <input type="text" id="overview-url-input" class="input" placeholder="Paste a profile or post link, or type @username" autocomplete="off" spellcheck="false">
+              <button type="submit" class="btn btn-primary" id="overview-url-btn">Open &amp; scan</button>
+            </form>
           </section>
 
           <section aria-labelledby="session-cards-title" class="block-section">
-            <h2 id="session-cards-title" class="eyebrow">Connected Accounts</h2>
+            <h2 id="session-cards-title" class="eyebrow">Accounts in this browser</h2>
             <div class="platform-grid" id="overview-sessions"></div>
           </section>
 
           <div class="overview-lower-grid">
             <section aria-labelledby="open-tabs-title" class="panel">
               <div class="panel-head">
-                <h2 id="open-tabs-title">Open Social Tabs</h2>
+                <h2 id="open-tabs-title">Open social tabs</h2>
                 <span class="status-pill tnum" data-tone="info" id="open-tabs-count">0 tabs</span>
               </div>
-              <div class="table-wrap" tabindex="0" role="region" aria-labelledby="open-tabs-title" id="open-tabs-container"></div>
+              <div class="tab-list" id="open-tabs-container"></div>
             </section>
 
-            <section aria-labelledby="summary-title" class="panel">
+            <section aria-labelledby="day-strip-heading" class="panel">
               <div class="panel-head">
-                <h2 id="summary-title">Workspace</h2>
+                <h2 id="day-strip-heading">Today's activity</h2>
+                <div class="legend">
+                  <span data-kind="scan">Scans</span>
+                  <span data-kind="library">Saved</span>
+                  <span data-kind="draft">Drafts</span>
+                </div>
               </div>
-              <dl class="summary-list" id="overview-summary"></dl>
+              <div id="overview-day-strip"></div>
+              <h3 class="eyebrow recent-title">Recent scans</h3>
+              <div class="recent-list" id="recent-scans"></div>
             </section>
           </div>
         </section>
@@ -103,9 +123,11 @@
           <header class="view-header">
             <div>
               <h1>Page Inspector</h1>
-              <p class="view-desc">Scan an open Facebook, Instagram, or Threads tab on demand to collect images, videos, and post links.</p>
+              <p class="view-desc">Collect the photos, videos and post links from any Facebook, Instagram or Threads page.</p>
             </div>
             <div class="header-actions">
+              <button type="button" class="btn btn-sm" id="save-all-btn" disabled>Save all</button>
+              <button type="button" class="btn btn-sm" id="download-all-btn" disabled>Download all</button>
               <button type="button" class="btn btn-sm" id="export-scan-json-btn" disabled>Export JSON</button>
               <button type="button" class="btn btn-sm" id="export-scan-csv-btn" disabled>Export CSV</button>
             </div>
@@ -113,12 +135,22 @@
 
           <form id="scan-controls-form" class="toolbar-panel">
             <div class="field toolbar-grow">
-              <label for="inspector-tab-select">Open Social Tab</label>
+              <label for="inspector-tab-select">Open social tab</label>
               <select id="inspector-tab-select" class="select"></select>
             </div>
             <div class="toolbar-buttons">
               <button type="button" class="btn" id="refresh-tab-list-btn">Reload</button>
-              <button type="submit" class="btn btn-primary" id="run-scan-btn">Scan Tab</button>
+              <button type="submit" class="btn btn-primary" id="run-scan-btn">Scan tab</button>
+            </div>
+          </form>
+
+          <form class="toolbar-panel" id="inspector-url-form">
+            <div class="field toolbar-grow">
+              <label for="inspector-url-input">Or open a link and scan it</label>
+              <input type="text" id="inspector-url-input" class="input" placeholder="https://www.instagram.com/username  ·  @username" autocomplete="off" spellcheck="false">
+            </div>
+            <div class="toolbar-buttons">
+              <button type="submit" class="btn" id="inspector-url-btn">Open &amp; scan</button>
             </div>
           </form>
 
@@ -132,7 +164,7 @@
             <p class="scan-status-text tnum" id="inspector-status-text">No tab scanned yet.</p>
           </div>
 
-          <div class="cards-grid" id="inspector-grid"></div>
+          <div class="media-grid" id="inspector-grid"></div>
         </section>
 
         <!-- View 3: Saved Library -->
@@ -207,7 +239,7 @@
               </div>
 
               <footer class="composer-actions">
-                <button type="submit" class="btn btn-primary">Save Draft</button>
+                <button type="submit" class="btn btn-primary" id="cmp-save-btn">Save draft</button>
                 <button type="button" class="btn" id="cmp-save-template-btn">Save Template</button>
                 <button type="button" class="btn" id="cmp-copy-all-btn">Copy Text</button>
                 <button type="button" class="btn btn-ghost" id="cmp-clear-btn">Clear</button>
@@ -297,7 +329,7 @@
         <p class="eyebrow" id="detail-sheet-eyebrow">Item Detail</p>
         <h1 id="detail-sheet-title">Details</h1>
       </div>
-      <button type="button" class="btn btn-sm" id="detail-sheet-close" autofocus>Close</button>
+      <button type="button" class="btn btn-sm btn-ghost" id="detail-sheet-close" autofocus>Close</button>
     </div>
     <div class="sheet-body" id="detail-sheet-body"></div>
     <div class="sheet-footer" id="detail-sheet-footer"></div>

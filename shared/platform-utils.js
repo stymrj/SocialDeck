@@ -6,8 +6,16 @@ export const ALLOWED_MEDIA_HOST_SUFFIXES = Object.freeze([
   'facebook.com',
   'instagram.com',
   'threads.com',
+  'threads.net',
   'fbcdn.net',
   'cdninstagram.com',
+]);
+
+export const SOCIAL_TAB_PATTERNS = Object.freeze([
+  'https://*.facebook.com/*',
+  'https://*.instagram.com/*',
+  'https://*.threads.com/*',
+  'https://*.threads.net/*',
 ]);
 
 export const PLATFORM_META = Object.freeze({
@@ -37,7 +45,7 @@ export const PLATFORM_META = Object.freeze({
     shortLabel: 'TH',
     homeUrl: 'https://www.threads.com/',
     cookieUrl: 'https://www.threads.com/',
-    hostSuffixes: Object.freeze(['threads.com']),
+    hostSuffixes: Object.freeze(['threads.com', 'threads.net']),
     charLimit: 500,
     hashtagLimit: 10,
   }),

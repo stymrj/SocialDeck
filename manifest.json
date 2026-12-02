@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "SocialDeck — Social Workspace",
   "short_name": "SocialDeck",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "minimum_chrome_version": "116",
   "description": "Inspect social sessions, organize saved posts and media, and draft threads locally for Facebook, Instagram, and Threads.",
   "icons": {
@@ -50,6 +50,7 @@
     "https://*.facebook.com/*",
     "https://*.instagram.com/*",
     "https://*.threads.com/*",
+    "https://*.threads.net/*",
     "https://*.fbcdn.net/*",
     "https://*.cdninstagram.com/*"
   ],

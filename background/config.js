@@ -17,6 +17,8 @@ export const STORAGE_KEYS = Object.freeze({
 
 export const DEFAULT_PREFERENCES = Object.freeze({
   defaultComposerPlatform: 'threads',
+  theme: 'dark',
+  deepScan: false,
 });
 
 export const DEFAULT_TEMPLATES = Object.freeze([
@@ -38,6 +40,8 @@ export const MESSAGE_TYPES = Object.freeze({
   GET_SESSION_STATUS: 'GET_SESSION_STATUS',
   GET_OPEN_SOCIAL_TABS: 'GET_OPEN_SOCIAL_TABS',
   SCAN_TAB: 'SCAN_TAB',
+  OPEN_AND_SCAN: 'OPEN_AND_SCAN',
+  FOCUS_TAB: 'FOCUS_TAB',
   OPEN_DASHBOARD: 'OPEN_DASHBOARD',
   DOWNLOAD_MEDIA: 'DOWNLOAD_MEDIA',
   INSPECT_URL_HEADERS: 'INSPECT_URL_HEADERS',

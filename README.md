@@ -10,7 +10,7 @@
 [![GitHub Forks](https://img.shields.io/github/forks/stymrj/SocialDeck?style=for-the-badge&color=0B5D7A)](https://github.com/stymrj/SocialDeck/network/members)
 [![Manifest V3](https://img.shields.io/badge/Chrome-Manifest%20V3-004651?style=for-the-badge&logo=googlechrome&logoColor=white)](#quick-start)
 [![Local First](https://img.shields.io/badge/Privacy-100%25%20Local--First-156D43?style=for-the-badge)](#privacy--security)
-[![Tests](https://img.shields.io/badge/Unit%20Tests-19%20Passing-E44B25?style=for-the-badge)](#development--testing)
+[![Tests](https://img.shields.io/badge/Unit%20Tests-23%20Passing-E44B25?style=for-the-badge)](#development--testing)
 
 [Features](#-features) • [Architecture](#-architecture) • [Quick Start](#-quick-start) • [Chrome Web Store](#-chrome-web-store-ready) • [Privacy](#-privacy--security)
 
@@ -22,7 +22,7 @@
 
 Most browser social managers force your account cookies, drafts, or browsing activity through remote SaaS servers. **SocialDeck runs 100% inside your browser** with zero backend servers, zero analytics, and zero third-party telemetry.
 
-Designed as a calm **Light-Mode Workday Instrument Panel** (`#F3F7F7` subtle ledger-grid ground, `#FFFFFF` hairline cards, `#004651` deep teal actions, and `#E44B25` live state indicators), SocialDeck turns Chrome into an organized local workspace for Facebook, Instagram, and Threads.
+With a dark-first interface (light theme one click away), brand-coloured platform marks and a media grid with hover actions, SocialDeck turns Chrome into an organized local workspace for Facebook, Instagram, and Threads.
 
 ---
 
@@ -30,6 +30,7 @@ Designed as a calm **Light-Mode Workday Instrument Panel** (`#F3F7F7` subtle led
 
 | Capability | What It Does | Where It Lives |
 |---|---|---|
+| **Open & Scan** | One click opens Facebook, Instagram or Threads (or switches to its open tab), waits for the page and scans it. Also accepts a pasted link or `@username`. Optional **Deep scan** scrolls the page to load more posts first. | Popup, Side Panel & Dashboard |
 | **Today & Sessions** | Checks local browser login state across Facebook, Instagram, and Threads (masked IDs only), monitors open social tabs, and plots your 24-hour **Day Strip** activity log. | Full Workspace Dashboard |
 | **On-Demand Page Inspector** | Collects visible images, video references/posters, and post links from an active social tab *only* when triggered, with slide-over detail sheets, direct downloads, and JSON/CSV export. | Dashboard & Side Panel |
 | **Companion Side Panel** | Works side-by-side while browsing feeds with a compact Day Strip, instant page scanner, and quick draft scratchpad (`Alt+Shift+S`). | Chrome Side Panel |
@@ -77,7 +78,7 @@ SocialDeck/
 │   ├── generate-icons.py         # Deterministic PNG icon generator (Pillow)
 │   ├── validate.py               # MV3, CSP, icon size, & footprint validator
 │   └── package-cws.ps1           # Clean Chrome Web Store ZIP packager
-├── tests/                        # Node.js built-in test runner suite (19 tests)
+├── tests/                        # Node.js built-in test runner suite (23 tests)
 ├── PRIVACY_POLICY.md             # Ready-to-host privacy policy template
 └── CHROMEWEBSTORE.md             # Complete Chrome Web Store listing & permission guide
 ```

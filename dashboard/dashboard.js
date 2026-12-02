@@ -6,35 +6,77 @@ import {
   PLATFORM_META,
   splitIntoThreads,
 } from '../shared/platform-utils.js';
+import {
+  canDownload,
+  downloadMedia,
+  filterSnapshot,
+  launchTiles,
+  mediaTile,
+  postCard,
+  previewOf,
+  saveMedia,
+  savePost,
+} from '../shared/media-grid.js';
 import { openSheetDialog } from '../shared/sheet.js';
 import {
   clearAllExtensionData,
   deleteDraft,
   deleteLibraryItem,
+  deleteTemplate,
   downloadTextFile,
   exportAllExtensionData,
   getDrafts,
   getLastScanSnapshot,
   getLibraryItems,
+  getPreferences,
   getScanHistory,
   getTemplates,
   replaceLibraryItems,
   saveDraft,
   saveTemplate,
   saveToLibrary,
+  setPreferences,
+  updateDraft,
 } from '../shared/storage-service.js';
 import { runStreamDiagnostic } from '../shared/stream-client.js';
 import { initTabs } from '../shared/tabs.js';
 import { showToast } from '../shared/toast.js';
+import {
+  button,
+  icon,
+  initTheme,
+  openAndScan,
+  platformMark,
+  relativeTime,
+  scanTab,
+  withBusy,
+} from '../shared/ui.js';
+
+const PLATFORM_ORDER = ['instagram', 'facebook', 'threads'];
+const VIEWS = ['overview', 'inspector', 'library', 'composer', 'settings'];
 
 const navButtons = [...document.querySelectorAll('.nav-btn')];
 const viewSections = [...document.querySelectorAll('.view-section')];
+const mainContent = document.getElementById('main-content');
 const versionEl = document.getElementById('dash-version');
 const rulesBadge = document.getElementById('rules-badge');
 
 // Topbar controls
 const topbarLiveStatus = document.getElementById('topbar-live-status');
 const topbarScanBtn = document.getElementById('topbar-scan-btn');
+const deepToggle = document.getElementById('deep-toggle');
+const heroGreeting = document.getElementById('hero-greeting');
+const overviewLaunch = document.getElementById('overview-launch');
+const overviewUrlForm = document.getElementById('overview-url-form');
+const overviewUrlInput = document.getElementById('overview-url-input');
+const overviewUrlBtn = document.getElementById('overview-url-btn');
+const recentScans = document.getElementById('recent-scans');
+const inspectorUrlForm = document.getElementById('inspector-url-form');
+const inspectorUrlInput = document.getElementById('inspector-url-input');
+const inspectorUrlBtn = document.getElementById('inspector-url-btn');
+const saveAllBtn = document.getElementById('save-all-btn');
+const downloadAllBtn = document.getElementById('download-all-btn');
+const cmpSaveBtn = document.getElementById('cmp-save-btn');
 
 // Overview elements
 const overviewRefreshBtn = document.getElementById('overview-refresh-btn');
@@ -103,8 +145,12 @@ let currentSnapshot = null;
 let currentFilter = 'all';
 let cachedSessions = null;
 let cachedTabs = [];
+let editingDraftId = null;
+let refreshTimer = null;
 
-function switchView(viewName) {
+function switchView(viewName, { updateHash = true } = {}) {
+  if (!VIEWS.includes(viewName)) viewName = 'overview';
+  if (updateHash && location.hash !== `#${viewName}`) history.replaceState(null, '', `#${viewName}`);
   for (const btn of navButtons) {
     const active = btn.dataset.view === viewName;
     if (active) {
@@ -116,6 +162,8 @@ function switchView(viewName) {
   for (const section of viewSections) {
     section.hidden = section.dataset.section !== viewName;
   }
+  mainContent.scrollTop = 0;
+  window.scrollTo(0, 0);
   const activeLabel = navButtons.find((b) => b.dataset.view === viewName)?.textContent?.trim() || 'Workspace';
   document.title = `${activeLabel} | SocialDeck`;
 }
@@ -179,8 +227,9 @@ async function refreshOverviewAndTabs() {
     libraryCount: library.length,
     draftsCount: drafts.length,
     scansCount: scanHistory.length,
-    rulesActive,
+    mediaCount: scanHistory.reduce((sum, scan) => sum + (scan.mediaCount || 0), 0),
   });
+  renderRecentScans(scanHistory);
   populateTabSelect(cachedTabs);
 
   const stripEvents = [
@@ -211,9 +260,11 @@ async function refreshOverviewAndTabs() {
     })),
   ];
 
+  const hour = new Date().getHours();
+  heroGreeting.textContent = hour < 12 ? 'Good morning.' : hour < 18 ? 'Good afternoon.' : 'Good evening.';
   stripDateLabel.textContent = new Date().toLocaleDateString([], {
-    weekday: 'short',
-    month: 'short',
+    weekday: 'long',
+    month: 'long',
     day: 'numeric',
   });
 
@@ -241,7 +292,7 @@ async function refreshOverviewAndTabs() {
   });
 
   rulesBadge.dataset.tone = rulesActive ? 'ok' : 'warn';
-  rulesBadge.textContent = rulesActive ? '✓ Active' : '! Inactive';
+  rulesBadge.textContent = rulesActive ? 'Active' : 'Inactive';
 }
 
 function renderTopbarStatus(connectedCount, tabs) {
@@ -250,88 +301,145 @@ function renderTopbarStatus(connectedCount, tabs) {
   pill.className = 'status-pill tnum';
 
   if (tabs.length > 0) {
-    const first = tabs[0];
     pill.dataset.tone = 'live';
     const dot = document.createElement('span');
     dot.className = 'live-dot is-pulsing';
     dot.setAttribute('aria-hidden', 'true');
-    const plat = PLATFORM_META[first.platform]?.label || 'Social';
-    pill.append(dot, document.createTextNode(`${plat} tab ready (${tabs.length} open)`));
+    pill.append(dot, document.createTextNode(`${tabs.length} social ${tabs.length === 1 ? 'tab' : 'tabs'} open`));
   } else {
-    pill.dataset.tone = connectedCount > 0 ? 'ok' : 'muted';
-    pill.textContent = `${connectedCount} / 3 sessions connected`;
+    pill.dataset.tone = 'muted';
+    pill.textContent = 'No social tabs open';
   }
 
-  topbarLiveStatus.append(pill);
+  const accounts = document.createElement('span');
+  accounts.className = 'status-pill tnum';
+  accounts.dataset.tone = connectedCount > 0 ? 'ok' : 'muted';
+  accounts.textContent = `${connectedCount} / 3 signed in`;
+
+  topbarLiveStatus.append(pill, accounts);
+  topbarScanBtn.replaceChildren(icon('scan', 15), document.createTextNode(tabs.length > 0 ? 'Scan a page' : 'Open & scan'));
+}
+
+/** Runs an open-and-scan request and shows the result in the Inspector. */
+async function launchAndShow(request) {
+  const res = await openAndScan({ ...request, deep: deepToggle.checked, focus: false });
+  if (res?.ok && res.snapshot) {
+    currentSnapshot = res.snapshot;
+    switchView('inspector');
+    renderSnapshot();
+    showToast(`Scanned ${res.snapshot.mediaItems.length} media items and ${res.snapshot.postLinks.length} posts.`, {
+      tone: 'success',
+    });
+  } else {
+    showToast(res?.error || 'Could not open and scan that page.', { tone: 'error' });
+  }
+  await refreshOverviewAndTabs();
+  return res;
 }
 
 function renderSessions(sessions) {
   overviewSessions.replaceChildren();
-  for (const key of ['facebook', 'instagram', 'threads']) {
+  for (const key of PLATFORM_ORDER) {
     const info = sessions[key];
     if (!info) continue;
 
     const card = document.createElement('article');
     card.className = 'platform-card';
+    card.dataset.platform = key;
 
-    const left = document.createElement('div');
-    left.className = 'platform-card-info';
+    const top = document.createElement('div');
+    top.className = 'platform-card-top';
 
+    const text = document.createElement('div');
+    text.className = 'platform-card-info';
     const title = document.createElement('h3');
     title.className = 'platform-card-title';
     title.textContent = info.label;
-
     const sub = document.createElement('p');
     sub.className = 'platform-card-sub tnum';
     sub.textContent = info.connected
-      ? info.accountId
-        ? `Session ID ${info.accountId}`
-        : 'Browser session active'
+      ? info.accountId ? `Account ${info.accountId}` : 'Signed in'
       : 'Not signed in';
-
-    left.append(title, sub);
-
-    const right = document.createElement('div');
-    right.className = 'platform-card-actions';
+    text.append(title, sub);
 
     const badge = document.createElement('span');
     badge.className = 'status-pill';
     badge.dataset.tone = info.connected ? 'ok' : 'muted';
-    badge.textContent = info.connected ? '✓ Connected' : '○ Signed out';
+    if (info.connected) {
+      const dot = document.createElement('span');
+      dot.className = 'live-dot';
+      badge.append(dot, document.createTextNode('Signed in'));
+    } else {
+      badge.textContent = 'Signed out';
+    }
 
-    const openBtn = document.createElement('a');
-    openBtn.className = 'btn btn-sm btn-ghost';
-    openBtn.href = info.homeUrl;
-    openBtn.target = '_blank';
-    openBtn.rel = 'noopener noreferrer';
-    openBtn.textContent = 'Open ↗';
-    openBtn.setAttribute('aria-label', `Open ${info.label}`);
+    top.append(platformMark(key, 42), text, badge);
 
-    right.append(badge, openBtn);
-    card.append(left, right);
+    const actions = document.createElement('div');
+    actions.className = 'platform-card-actions';
+
+    const scanBtn = button('Open & scan', { icon: 'scan', variant: 'btn-sm btn-primary' });
+    scanBtn.addEventListener('click', () => withBusy(scanBtn, 'Working…', () => launchAndShow({ platform: key })));
+
+    const openBtn = button('Open', { icon: 'open', variant: 'btn-sm' });
+    openBtn.addEventListener('click', () => {
+      void openAndScan({ platform: key, scan: false });
+    });
+
+    actions.append(scanBtn, openBtn);
+    card.append(top, actions);
     overviewSessions.append(card);
   }
 }
 
-function renderWorkspaceSummary({ libraryCount, draftsCount, scansCount, rulesActive }) {
+function renderWorkspaceSummary({ libraryCount, draftsCount, scansCount, mediaCount }) {
   overviewSummary.replaceChildren();
   const rows = [
-    { label: 'Library Items', value: String(libraryCount) },
-    { label: 'Saved Drafts', value: String(draftsCount) },
-    { label: 'Recorded Scans', value: String(scansCount) },
-    { label: 'Header Rules', value: rulesActive ? 'Active' : 'Inactive' },
+    { label: 'Saved items', value: libraryCount, view: 'library' },
+    { label: 'Drafts', value: draftsCount, view: 'composer' },
+    { label: 'Scans', value: scansCount, view: 'inspector' },
+    { label: 'Media found', value: mediaCount, view: 'inspector' },
   ];
 
   for (const r of rows) {
-    const div = document.createElement('div');
-    div.className = 'summary-row';
-    const dt = document.createElement('dt');
-    dt.textContent = r.label;
+    const cell = document.createElement('button');
+    cell.type = 'button';
+    cell.className = 'stat-card';
+    cell.addEventListener('click', () => switchView(r.view));
     const dd = document.createElement('dd');
     dd.className = 'tnum';
-    dd.textContent = r.value;
-    div.append(dt, dd);
-    overviewSummary.append(div);
+    dd.textContent = String(r.value);
+    const dt = document.createElement('dt');
+    dt.textContent = r.label;
+    cell.append(dd, dt);
+    overviewSummary.append(cell);
+  }
+}
+
+function renderRecentScans(history) {
+  recentScans.replaceChildren();
+  if (history.length === 0) {
+    const p = document.createElement('p');
+    p.className = 'muted-text';
+    p.textContent = 'Your scans will show up here.';
+    recentScans.append(p);
+    return;
+  }
+  for (const scan of history.slice(0, 4)) {
+    const row = document.createElement('div');
+    row.className = 'recent-row';
+    const text = document.createElement('div');
+    text.className = 'recent-text';
+    const title = document.createElement('strong');
+    title.textContent = scan.title || scan.url;
+    const meta = document.createElement('span');
+    meta.className = 'tnum';
+    meta.textContent = `${scan.mediaCount} media · ${scan.postCount} posts · ${relativeTime(scan.scannedAt)}`;
+    text.append(title, meta);
+    const again = button('Rescan', { icon: 'refresh', variant: 'btn-sm btn-ghost' });
+    again.addEventListener('click', () => withBusy(again, 'Working…', () => launchAndShow({ url: scan.url })));
+    row.append(platformMark(scan.platform, 30), text, again);
+    recentScans.append(row);
   }
 }
 
@@ -341,94 +449,49 @@ function renderOpenTabs(tabs) {
 
   if (tabs.length === 0) {
     const empty = document.createElement('div');
-    empty.className = 'empty-inline';
-
+    empty.className = 'empty-state';
+    const art = document.createElement('span');
+    art.className = 'empty-art';
+    art.append(icon('open', 24));
+    const h = document.createElement('h3');
+    h.textContent = 'No social tabs open';
     const p = document.createElement('p');
-    p.textContent = 'No Facebook, Instagram, or Threads tabs are currently open in Chrome.';
-
-    const row = document.createElement('div');
-    row.className = 'quick-launch-row';
-    for (const key of ['facebook', 'instagram', 'threads']) {
-      const meta = PLATFORM_META[key];
-      const a = document.createElement('a');
-      a.className = 'btn btn-sm';
-      a.href = meta.homeUrl;
-      a.target = '_blank';
-      a.rel = 'noopener noreferrer';
-      a.textContent = `Open ${meta.label}`;
-      row.append(a);
-    }
-
-    empty.append(p, row);
-    openTabsContainer.style.border = '0';
+    p.textContent = 'Pick a site and SocialDeck opens it in a new tab and scans it for you.';
+    empty.append(art, h, p, launchTiles((platform) => launchAndShow({ platform })));
     openTabsContainer.append(empty);
     return;
   }
 
-  openTabsContainer.style.border = '';
-  const table = document.createElement('table');
-  table.className = 'data-table';
-
-  const thead = document.createElement('thead');
-  const headRow = document.createElement('tr');
-  for (const col of ['Platform', 'Page Title', 'Tab ID', 'Actions']) {
-    const th = document.createElement('th');
-    th.scope = 'col';
-    th.textContent = col;
-    headRow.append(th);
-  }
-  thead.append(headRow);
-
-  const tbody = document.createElement('tbody');
   for (const tab of tabs) {
-    const tr = document.createElement('tr');
+    const row = document.createElement('div');
+    row.className = 'tab-row';
 
-    const thPlat = document.createElement('th');
-    thPlat.scope = 'row';
-    const badge = document.createElement('span');
-    badge.className = 'status-pill';
-    badge.dataset.tone = tab.active ? 'live' : 'info';
-    badge.textContent = PLATFORM_META[tab.platform]?.label || tab.platform || 'Social';
-    thPlat.append(badge);
+    const text = document.createElement('div');
+    text.className = 'recent-text';
+    const title = document.createElement('strong');
+    title.textContent = tab.title;
+    const url = document.createElement('span');
+    url.textContent = tab.url.replace(/^https:\/\/(www\.)?/, '');
+    text.append(title, url);
 
-    const tdTitle = document.createElement('td');
-    tdTitle.textContent = tab.title;
+    const actions = document.createElement('div');
+    actions.className = 'tab-row-actions';
 
-    const tdId = document.createElement('td');
-    tdId.className = 'tnum';
-    tdId.textContent = `#${tab.id}`;
-
-    const tdActions = document.createElement('td');
-    const actionWrap = document.createElement('div');
-    actionWrap.className = 'stack-item-actions';
-
-    const scanBtn = document.createElement('button');
-    scanBtn.type = 'button';
-    scanBtn.className = 'btn btn-sm btn-primary';
-    scanBtn.textContent = 'Scan';
+    const scanBtn = button('Scan', { icon: 'scan', variant: 'btn-sm btn-primary' });
     scanBtn.addEventListener('click', async () => {
-      switchView('inspector');
       inspectorTabSelect.value = String(tab.id);
-      await executeTabScan(tab.id);
+      await withBusy(scanBtn, 'Scanning…', () => executeTabScan(tab.id));
     });
 
-    const focusBtn = document.createElement('button');
-    focusBtn.type = 'button';
-    focusBtn.className = 'btn btn-sm';
-    focusBtn.textContent = 'Focus';
-    focusBtn.addEventListener('click', async () => {
-      await chrome.tabs.update(tab.id, { active: true });
-      if (tab.windowId) await chrome.windows.update(tab.windowId, { focused: true });
+    const focusBtn = button('Go to tab', { icon: 'open', variant: 'btn-sm' });
+    focusBtn.addEventListener('click', () => {
+      void chrome.runtime.sendMessage({ type: MESSAGE_TYPES.FOCUS_TAB, tabId: tab.id });
     });
 
-    actionWrap.append(scanBtn, focusBtn);
-    tdActions.append(actionWrap);
-    tr.append(thPlat, tdTitle, tdId, tdActions);
-    tbody.append(tr);
+    actions.append(scanBtn, focusBtn);
+    row.append(platformMark(tab.platform, 32), text, actions);
+    openTabsContainer.append(row);
   }
-
-  table.append(thead, tbody);
-  openTabsContainer.append(table);
 }
 
 function populateTabSelect(tabs) {
@@ -438,50 +501,88 @@ function populateTabSelect(tabs) {
   if (tabs.length === 0) {
     const opt = document.createElement('option');
     opt.value = '';
-    opt.textContent = 'No open Facebook / Instagram / Threads tabs';
+    opt.textContent = 'No social tabs open. Use "Open & scan" below';
     inspectorTabSelect.append(opt);
     runScanBtn.disabled = true;
-    topbarScanBtn.disabled = true;
     return;
   }
 
   runScanBtn.disabled = false;
-  topbarScanBtn.disabled = false;
   for (const tab of tabs) {
     const opt = document.createElement('option');
     opt.value = String(tab.id);
-    const label = PLATFORM_META[tab.platform]?.shortLabel || 'TAB';
-    opt.textContent = `[${label}] ${tab.title}`;
+    const label = PLATFORM_META[tab.platform]?.label || 'Tab';
+    opt.textContent = `${label} · ${tab.title}`;
     inspectorTabSelect.append(opt);
   }
 
   if (tabs.some((t) => String(t.id) === prev)) {
     inspectorTabSelect.value = prev;
+  } else {
+    // Default to the social tab the user looked at last.
+    const recent = [...tabs].sort((a, b) => (b.lastAccessed ?? 0) - (a.lastAccessed ?? 0))[0];
+    inspectorTabSelect.value = String(recent.id);
   }
 }
 
 async function executeTabScan(tabId) {
-  runScanBtn.disabled = true;
-  runScanBtn.textContent = 'Scanning…';
-  try {
-    const res = await chrome.runtime.sendMessage({
-      type: MESSAGE_TYPES.SCAN_TAB,
-      tabId: Number(tabId),
+  const res = await scanTab(Number(tabId), { deep: deepToggle.checked });
+  if (res?.ok && res.snapshot) {
+    currentSnapshot = res.snapshot;
+    switchView('inspector');
+    renderSnapshot();
+    showToast(`Scanned ${res.snapshot.mediaItems.length} media items and ${res.snapshot.postLinks.length} posts.`, {
+      tone: 'success',
     });
-    if (res?.ok && res.snapshot) {
-      currentSnapshot = res.snapshot;
-      renderSnapshot();
-      await refreshOverviewAndTabs();
-      showToast(`Scanned ${res.snapshot.mediaItems.length} media items and ${res.snapshot.postLinks.length} posts.`, {
-        tone: 'success',
-      });
-    } else {
-      showToast(res?.error || 'Tab scan failed.', { tone: 'error' });
-    }
-  } finally {
-    runScanBtn.disabled = cachedTabs.length === 0;
-    runScanBtn.textContent = 'Scan Tab';
+  } else {
+    showToast(res?.error || 'Tab scan failed.', { tone: 'error' });
   }
+  await refreshOverviewAndTabs();
+  return res;
+}
+
+function openMediaDetails(m, trigger) {
+  const snapshot = currentSnapshot;
+  const label = PLATFORM_META[snapshot.platform]?.label || snapshot.platform;
+  const actions = [];
+
+  const save = button('Save to Library', { icon: 'bookmark' });
+  save.addEventListener('click', async () => {
+    const added = await saveMedia(m, snapshot, { silent: true });
+    save.querySelector('span').textContent = added ? 'Saved' : 'Already saved';
+    save.disabled = true;
+  });
+  actions.push(save);
+
+  if (m.postUrl) {
+    const open = document.createElement('a');
+    open.className = 'btn';
+    open.href = m.postUrl;
+    open.target = '_blank';
+    open.rel = 'noopener noreferrer';
+    open.append(icon('open', 14), document.createTextNode('Open post'));
+    actions.push(open);
+  }
+  if (canDownload(m)) {
+    const dl = button('Download', { icon: 'download', variant: 'btn-primary' });
+    dl.addEventListener('click', async () => {
+      const ok = await downloadMedia(m, snapshot.platform, { silent: true });
+      dl.querySelector('span').textContent = ok ? 'Download started' : 'Download failed';
+    });
+    actions.push(dl);
+  }
+
+  openItemDetailSheet({
+    eyebrow: `${label} · ${m.kind}`,
+    title: m.alt || (m.kind === 'video' ? 'Video' : 'Image'),
+    previewUrl: previewOf(m),
+    metadata: [
+      { label: 'Size', value: m.width && m.height ? `${m.width} × ${m.height} px` : 'Unknown', tnum: true },
+      { label: 'Post', value: m.postUrl || '', mono: true },
+      { label: 'File URL', value: m.url, mono: true },
+    ],
+    actions,
+  }, trigger);
 }
 
 function renderSnapshot() {
@@ -489,204 +590,56 @@ function renderSnapshot() {
   const hasSnapshot = Boolean(currentSnapshot);
   exportScanJsonBtn.disabled = !hasSnapshot;
   exportScanCsvBtn.disabled = !hasSnapshot;
+  saveAllBtn.disabled = !hasSnapshot;
+  downloadAllBtn.disabled = !currentSnapshot?.mediaItems?.some(canDownload);
+
+  const counts = {
+    all: (currentSnapshot?.mediaItems?.length ?? 0) + (currentSnapshot?.postLinks?.length ?? 0),
+    image: currentSnapshot?.mediaItems?.filter((m) => m.kind === 'image').length ?? 0,
+    video: currentSnapshot?.mediaItems?.filter((m) => m.kind === 'video').length ?? 0,
+    post: currentSnapshot?.postLinks?.length ?? 0,
+  };
+  for (const tab of filterTabs) {
+    const base = tab.dataset.label || (tab.dataset.label = tab.textContent.trim());
+    tab.textContent = hasSnapshot ? `${base} ${counts[tab.dataset.filter] ?? 0}` : base;
+  }
 
   if (!currentSnapshot) {
-    inspectorStatusText.textContent = 'No tab scanned yet.';
+    inspectorStatusText.textContent = '';
+    const empty = document.createElement('div');
+    empty.className = 'empty-state';
+    const art = document.createElement('span');
+    art.className = 'empty-art';
+    art.append(icon('scan', 24));
+    const h = document.createElement('h3');
+    h.textContent = 'Nothing scanned yet';
+    const p = document.createElement('p');
+    p.textContent = 'Choose an open tab above, or pick a site and SocialDeck opens it and scans it for you.';
+    empty.append(art, h, p, launchTiles((platform) => launchAndShow({ platform })));
+    inspectorGrid.append(empty);
     return;
   }
 
   const label = PLATFORM_META[currentSnapshot.platform]?.label || currentSnapshot.platform;
-  inspectorStatusText.textContent = `${label} · ${currentSnapshot.title} · ${currentSnapshot.mediaItems.length} media · ${currentSnapshot.postLinks.length} posts`;
+  inspectorStatusText.textContent = `${label} · ${currentSnapshot.title} · ${relativeTime(currentSnapshot.scannedAt)}`;
 
-  const items = [];
-  if (currentFilter === 'all' || currentFilter === 'image' || currentFilter === 'video') {
-    for (const m of currentSnapshot.mediaItems) {
-      if (currentFilter === 'all' || m.kind === currentFilter) {
-        items.push({ type: 'media', data: m });
-      }
-    }
-  }
-  if (currentFilter === 'all' || currentFilter === 'post') {
-    for (const p of currentSnapshot.postLinks) {
-      items.push({ type: 'post', data: p });
-    }
-  }
-
+  const items = filterSnapshot(currentSnapshot, currentFilter);
   if (items.length === 0) {
     const p = document.createElement('p');
     p.className = 'muted-text';
-    p.textContent = 'No items match the current filter.';
+    p.textContent = counts.all === 0
+      ? 'Nothing was found on that page. Scroll it a little, or turn on Deep scan, then scan again.'
+      : 'No items match this filter.';
     inspectorGrid.append(p);
     return;
   }
 
   for (const entry of items) {
-    const card = document.createElement('article');
-    card.className = 'card';
-
-    if (entry.type === 'media') {
-      const m = entry.data;
-      const previewSrc = m.kind === 'image' ? m.url : m.posterUrl;
-      if (previewSrc && previewSrc.startsWith('https://')) {
-        const img = document.createElement('img');
-        img.src = previewSrc;
-        img.alt = m.alt || 'Collected social media preview';
-        img.loading = 'lazy';
-        card.append(img);
-      }
-
-      const head = document.createElement('header');
-      head.className = 'card-header-row';
-      const title = document.createElement('h3');
-      title.className = 'card-title';
-      title.textContent = m.kind === 'video' ? 'Video Asset' : 'Image Asset';
-      const dimBadge = document.createElement('span');
-      dimBadge.className = 'status-pill tnum';
-      dimBadge.dataset.tone = 'info';
-      dimBadge.textContent = m.width && m.height ? `${m.width}×${m.height}` : m.kind.toUpperCase();
-      head.append(title, dimBadge);
-
-      const desc = document.createElement('p');
-      desc.className = 'card-sub';
-      desc.textContent = m.alt || m.url;
-
-      const footer = document.createElement('footer');
-
-      const saveBtn = document.createElement('button');
-      saveBtn.type = 'button';
-      saveBtn.className = 'btn btn-sm';
-      saveBtn.textContent = 'Save';
-      saveBtn.addEventListener('click', async () => {
-        const { added } = await saveToLibrary({
-          platform: currentSnapshot.platform,
-          kind: m.kind,
-          title: m.alt || currentSnapshot.title,
-          url: m.url,
-          previewUrl: previewSrc || '',
-        });
-        showToast(added ? 'Saved to Library.' : 'Already saved in Library.', {
-          tone: added ? 'success' : 'info',
-        });
-        await renderLibrary();
-      });
-
-      const detailBtn = document.createElement('button');
-      detailBtn.type = 'button';
-      detailBtn.className = 'btn btn-sm';
-      detailBtn.textContent = 'Details';
-      detailBtn.addEventListener('click', () => {
-        const actions = [];
-        if (!m.isBlobStream && m.url.startsWith('https://')) {
-          const dl = document.createElement('button');
-          dl.type = 'button';
-          dl.className = 'btn btn-primary';
-          dl.textContent = 'Download Media';
-          dl.addEventListener('click', async () => {
-            const res = await chrome.runtime.sendMessage({
-              type: MESSAGE_TYPES.DOWNLOAD_MEDIA,
-              url: m.url,
-              kind: m.kind,
-              platform: currentSnapshot.platform,
-            });
-            showToast(res?.ok ? 'Download started.' : res?.error || 'Download failed.', {
-              tone: res?.ok ? 'success' : 'error',
-            });
-          });
-          const streamCheck = document.createElement('button');
-          streamCheck.type = 'button';
-          streamCheck.className = 'btn';
-          streamCheck.textContent = 'Inspect Stream';
-          streamCheck.addEventListener('click', () => {
-            detailSheet.close();
-            diagUrlInput.value = m.url;
-            switchView('settings');
-            diagUrlInput.focus();
-          });
-          actions.push(streamCheck, dl);
-        }
-
-        openItemDetailSheet({
-          eyebrow: `${label} · ${m.kind.toUpperCase()}`,
-          title: m.alt || 'Media Asset',
-          previewUrl: previewSrc,
-          metadata: [
-            { label: 'Dimensions', value: m.width && m.height ? `${m.width} × ${m.height} px` : 'Unknown', tnum: true },
-            { label: 'Source Element', value: m.source || m.kind },
-            { label: 'URL', value: m.url, mono: true },
-          ],
-          actions,
-        }, detailBtn);
-      });
-
-      footer.append(saveBtn, detailBtn);
-
-      if (!m.isBlobStream && m.url.startsWith('https://')) {
-        const dlBtn = document.createElement('button');
-        dlBtn.type = 'button';
-        dlBtn.className = 'btn btn-sm btn-primary';
-        dlBtn.textContent = 'Download';
-        dlBtn.addEventListener('click', async () => {
-          const res = await chrome.runtime.sendMessage({
-            type: MESSAGE_TYPES.DOWNLOAD_MEDIA,
-            url: m.url,
-            kind: m.kind,
-            platform: currentSnapshot.platform,
-          });
-          showToast(res?.ok ? 'Download started.' : res?.error || 'Download failed.', {
-            tone: res?.ok ? 'success' : 'error',
-          });
-        });
-        footer.append(dlBtn);
-      }
-
-      card.append(head, desc, footer);
-    } else {
-      const p = entry.data;
-      const head = document.createElement('header');
-      head.className = 'card-header-row';
-      const title = document.createElement('h3');
-      title.className = 'card-title';
-      title.textContent = 'Post Link';
-      const badge = document.createElement('span');
-      badge.className = 'status-pill';
-      badge.dataset.tone = 'info';
-      badge.textContent = PLATFORM_META[currentSnapshot.platform]?.shortLabel || 'POST';
-      head.append(title, badge);
-
-      const desc = document.createElement('p');
-      desc.className = 'card-sub';
-      desc.textContent = p.snippet;
-
-      const footer = document.createElement('footer');
-      const saveBtn = document.createElement('button');
-      saveBtn.type = 'button';
-      saveBtn.className = 'btn btn-sm';
-      saveBtn.textContent = 'Save Post';
-      saveBtn.addEventListener('click', async () => {
-        const { added } = await saveToLibrary({
-          platform: currentSnapshot.platform,
-          kind: 'post',
-          title: p.snippet.slice(0, 120),
-          url: p.url,
-        });
-        showToast(added ? 'Saved post to Library.' : 'Post already saved.', {
-          tone: added ? 'success' : 'info',
-        });
-        await renderLibrary();
-      });
-
-      const openLink = document.createElement('a');
-      openLink.className = 'btn btn-sm';
-      openLink.href = p.url;
-      openLink.target = '_blank';
-      openLink.rel = 'noopener noreferrer';
-      openLink.textContent = 'Open';
-
-      footer.append(saveBtn, openLink);
-      card.append(head, desc, footer);
-    }
-
-    inspectorGrid.append(card);
+    inspectorGrid.append(
+      entry.type === 'media'
+        ? mediaTile(entry.data, currentSnapshot, { onDetails: openMediaDetails })
+        : postCard(entry.data, currentSnapshot),
+    );
   }
 }
 
@@ -711,7 +664,7 @@ async function renderLibrary() {
     const empty = document.createElement('p');
     empty.className = 'muted-text';
     empty.textContent = items.length === 0
-      ? 'Your library is empty. Scan a social page or click Add Item to bookmark content.'
+      ? 'Your library is empty. Scan a page and press Save on anything you want to keep, or use Add Item.'
       : 'No saved items match your search filter.';
     libraryGrid.append(empty);
     return;
@@ -726,6 +679,8 @@ async function renderLibrary() {
       img.src = item.previewUrl;
       img.alt = item.title;
       img.loading = 'lazy';
+      img.referrerPolicy = 'no-referrer';
+      img.addEventListener('error', () => img.remove());
       card.append(img);
     }
 
@@ -858,6 +813,12 @@ async function renderTemplatesAndDrafts() {
   const [templates, drafts] = await Promise.all([getTemplates(), getDrafts()]);
 
   templatesList.replaceChildren();
+  if (templates.length === 0) {
+    const p = document.createElement('p');
+    p.className = 'muted-text';
+    p.textContent = 'No templates yet. Write a post and press Save Template.';
+    templatesList.append(p);
+  }
   for (const tpl of templates) {
     const item = document.createElement('div');
     item.className = 'stack-item';
@@ -877,7 +838,16 @@ async function renderTemplatesAndDrafts() {
       updateComposerStats();
       showToast(`Loaded template "${tpl.title}".`);
     });
-    head.append(title, loadBtn);
+    const tplActions = document.createElement('div');
+    tplActions.className = 'tab-row-actions';
+    const delTplBtn = button('', { icon: 'trash', variant: 'btn-sm btn-icon btn-ghost', title: `Delete template ${tpl.title}` });
+    delTplBtn.addEventListener('click', async () => {
+      await deleteTemplate(tpl.id);
+      await renderTemplatesAndDrafts();
+      showToast('Template deleted.');
+    });
+    tplActions.append(loadBtn, delTplBtn);
+    head.append(title, tplActions);
 
     const body = document.createElement('p');
     body.textContent = tpl.body.slice(0, 120) + (tpl.body.length > 120 ? '…' : '');
@@ -919,7 +889,9 @@ async function renderTemplatesAndDrafts() {
       cmpPlatform.value = draft.platform;
       cmpTitle.value = draft.title;
       cmpBody.value = draft.body;
+      setEditingDraft(draft.id);
       updateComposerStats();
+      cmpBody.focus();
     });
 
     const delBtn = document.createElement('button');
@@ -928,6 +900,7 @@ async function renderTemplatesAndDrafts() {
     delBtn.textContent = 'Delete';
     delBtn.addEventListener('click', async () => {
       await deleteDraft(draft.id);
+      if (editingDraftId === draft.id) setEditingDraft(null);
       await renderTemplatesAndDrafts();
       await refreshOverviewAndTabs();
       showToast('Draft deleted.');
@@ -939,6 +912,32 @@ async function renderTemplatesAndDrafts() {
   }
 }
 
+function setEditingDraft(id) {
+  editingDraftId = id;
+  cmpSaveBtn.textContent = id ? 'Update draft' : 'Save draft';
+}
+
+/** Coalesces bursts of tab/storage events into one refresh. */
+function scheduleRefresh() {
+  clearTimeout(refreshTimer);
+  refreshTimer = setTimeout(() => {
+    void refreshOverviewAndTabs();
+  }, 250);
+}
+
+function wireUrlForm(form, input, submitBtn) {
+  form.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const value = input.value.trim();
+    if (!value) {
+      input.focus();
+      return;
+    }
+    const res = await withBusy(submitBtn, 'Opening…', () => launchAndShow({ url: value }));
+    if (res?.ok) input.value = '';
+  });
+}
+
 // Event Wiring
 
 for (const btn of navButtons) {
@@ -948,12 +947,14 @@ for (const btn of navButtons) {
 topbarScanBtn.addEventListener('click', async () => {
   const targetId = inspectorTabSelect.value || cachedTabs[0]?.id;
   if (!targetId) {
-    showToast('Open a Facebook, Instagram, or Threads tab first.', { tone: 'error' });
+    // Nothing to scan yet: open the site the user scanned last (Instagram by default).
+    const [last] = await getScanHistory();
+    const platform = PLATFORM_META[last?.platform] ? last.platform : 'instagram';
+    await withBusy(topbarScanBtn, 'Opening…', () => launchAndShow({ platform }));
     return;
   }
-  switchView('inspector');
   inspectorTabSelect.value = String(targetId);
-  await executeTabScan(targetId);
+  await withBusy(topbarScanBtn, 'Scanning…', () => executeTabScan(targetId));
 });
 
 detailSheetClose.addEventListener('click', () => detailSheet.close());
@@ -970,7 +971,8 @@ refreshTabListBtn.addEventListener('click', () => {
 scanControlsForm.addEventListener('submit', async (event) => {
   event.preventDefault();
   if (!inspectorTabSelect.value) return;
-  await executeTabScan(inspectorTabSelect.value);
+  await withBusy(runScanBtn, 'Scanning…', () => executeTabScan(inspectorTabSelect.value));
+  runScanBtn.disabled = cachedTabs.length === 0;
 });
 
 for (const tab of filterTabs) {
@@ -1086,18 +1088,23 @@ composerForm.addEventListener('submit', async (event) => {
     showToast('Enter post content before saving.', { tone: 'error' });
     return;
   }
-  await saveDraft({
+  const payload = {
     title: cmpTitle.value.trim() || 'Untitled Draft',
     platform: cmpPlatform.value,
     body: cmpBody.value,
-  });
+  };
+  const wasEditing = Boolean(editingDraftId);
+  const { entry } = wasEditing ? await updateDraft(editingDraftId, payload) : await saveDraft(payload);
+  setEditingDraft(entry.id);
   await renderTemplatesAndDrafts();
-  await refreshOverviewAndTabs();
-  showToast('Draft saved locally.', { tone: 'success' });
+  showToast(wasEditing ? 'Draft updated.' : 'Draft saved locally.', { tone: 'success' });
 });
 
 cmpSaveTemplateBtn.addEventListener('click', async () => {
-  if (!cmpBody.value.trim()) return;
+  if (!cmpBody.value.trim()) {
+    showToast('Write something first, then save it as a template.', { tone: 'error' });
+    return;
+  }
   await saveTemplate({
     title: cmpTitle.value.trim() || 'Custom Template',
     platform: cmpPlatform.value,
@@ -1108,7 +1115,10 @@ cmpSaveTemplateBtn.addEventListener('click', async () => {
 });
 
 cmpCopyAllBtn.addEventListener('click', async () => {
-  if (!cmpBody.value) return;
+  if (!cmpBody.value) {
+    showToast('Nothing to copy yet.');
+    return;
+  }
   await navigator.clipboard.writeText(cmpBody.value);
   showToast('Copied full post text.', { tone: 'success' });
 });
@@ -1116,6 +1126,7 @@ cmpCopyAllBtn.addEventListener('click', async () => {
 cmpClearBtn.addEventListener('click', () => {
   cmpTitle.value = '';
   cmpBody.value = '';
+  setEditingDraft(null);
   updateComposerStats();
 });
 
@@ -1123,11 +1134,16 @@ diagForm.addEventListener('submit', async (event) => {
   event.preventDefault();
   const url = diagUrlInput.value.trim();
   diagOutput.textContent = 'Inspecting headers…';
-  const res = await chrome.runtime.sendMessage({
-    type: MESSAGE_TYPES.INSPECT_URL_HEADERS,
-    url,
-    method: 'HEAD',
-  });
+  let res;
+  try {
+    res = await chrome.runtime.sendMessage({
+      type: MESSAGE_TYPES.INSPECT_URL_HEADERS,
+      url,
+      method: 'HEAD',
+    });
+  } catch (err) {
+    res = { ok: false, error: err instanceof Error ? err.message : 'Request failed.' };
+  }
   if (res?.ok) {
     diagOutput.textContent = JSON.stringify(
       { statusCode: res.statusCode, url: res.url, headers: res.headers },
@@ -1141,7 +1157,11 @@ diagForm.addEventListener('submit', async (event) => {
 
 diagStreamBtn.addEventListener('click', async () => {
   const url = diagUrlInput.value.trim();
-  if (!url) return;
+  if (!url) {
+    diagUrlInput.focus();
+    showToast('Enter a URL to test first.', { tone: 'error' });
+    return;
+  }
   diagOutput.textContent = 'Running pull-based chunked stream…';
   try {
     const result = await runStreamDiagnostic(url, { method: 'GET' });
@@ -1186,24 +1206,72 @@ chrome.storage.onChanged.addListener((changes, area) => {
   if (changes[STORAGE_KEYS.LIBRARY]) void renderLibrary();
   if (changes[STORAGE_KEYS.DRAFTS] || changes[STORAGE_KEYS.TEMPLATES]) void renderTemplatesAndDrafts();
   if (changes[STORAGE_KEYS.LAST_SCAN]) {
-    currentSnapshot = changes[STORAGE_KEYS.LAST_SCAN].newValue ?? null;
-    renderSnapshot();
+    const next = changes[STORAGE_KEYS.LAST_SCAN].newValue ?? null;
+    if (next?.scannedAt !== currentSnapshot?.scannedAt) {
+      currentSnapshot = next;
+      renderSnapshot();
+    }
   }
-  void refreshOverviewAndTabs();
+  scheduleRefresh();
 });
 
 chrome.tabs.onUpdated.addListener((_tabId, changeInfo) => {
-  if (changeInfo.url || changeInfo.status === 'complete') {
-    void refreshOverviewAndTabs();
-  }
+  if (changeInfo.url || changeInfo.title || changeInfo.status === 'complete') scheduleRefresh();
 });
 
-chrome.tabs.onRemoved.addListener(() => {
-  void refreshOverviewAndTabs();
+chrome.tabs.onRemoved.addListener(scheduleRefresh);
+chrome.tabs.onActivated.addListener(scheduleRefresh);
+window.addEventListener('hashchange', () => switchView(location.hash.slice(1), { updateHash: false }));
+
+wireUrlForm(overviewUrlForm, overviewUrlInput, overviewUrlBtn);
+wireUrlForm(inspectorUrlForm, inspectorUrlInput, inspectorUrlBtn);
+
+deepToggle.addEventListener('change', () => {
+  void setPreferences({ deepScan: deepToggle.checked });
+});
+
+saveAllBtn.addEventListener('click', async () => {
+  if (!currentSnapshot) return;
+  const snapshot = currentSnapshot;
+  const added = await withBusy(saveAllBtn, 'Saving…', async () => {
+    let count = 0;
+    for (const entry of filterSnapshot(snapshot, currentFilter)) {
+      const saved = entry.type === 'media'
+        ? await saveMedia(entry.data, snapshot, { silent: true })
+        : await savePost(entry.data, snapshot, { silent: true });
+      if (saved) count += 1;
+    }
+    return count;
+  });
+  showToast(added ? `Saved ${added} items to Library.` : 'Everything shown is already in your Library.', {
+    tone: added ? 'success' : 'info',
+  });
+});
+
+downloadAllBtn.addEventListener('click', async () => {
+  if (!currentSnapshot) return;
+  const snapshot = currentSnapshot;
+  const targets = filterSnapshot(snapshot, currentFilter)
+    .filter((entry) => entry.type === 'media' && canDownload(entry.data));
+  const started = await withBusy(downloadAllBtn, 'Starting…', async () => {
+    let count = 0;
+    for (const entry of targets) {
+      if (await downloadMedia(entry.data, snapshot.platform, { silent: true })) count += 1;
+    }
+    return count;
+  });
+  showToast(started ? `Started ${started} downloads.` : 'Nothing shown can be downloaded directly.', {
+    tone: started ? 'success' : 'info',
+  });
 });
 
 document.addEventListener('DOMContentLoaded', async () => {
   versionEl.textContent = `v${chrome.runtime.getManifest().version} · Local only`;
+  void initTheme(document.getElementById('theme-btn'));
+  overviewRefreshBtn.append(icon('refresh', 16));
+  overviewLaunch.append(launchTiles((platform) => launchAndShow({ platform })));
+  deepToggle.checked = Boolean((await getPreferences()).deepScan);
+  switchView(location.hash.slice(1) || 'overview', { updateHash: false });
   initTabs(document.getElementById('inspector-filters'));
   updateComposerStats();
   currentSnapshot = await getLastScanSnapshot();

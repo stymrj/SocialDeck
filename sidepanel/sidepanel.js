@@ -1,6 +1,15 @@
 import { MESSAGE_TYPES, STORAGE_KEYS } from '../background/config.js';
 import { renderDayStrip } from '../shared/day-strip.js';
 import {
+  canDownload,
+  downloadMedia,
+  launchTiles,
+  mediaTile,
+  postCard,
+  saveMedia,
+  savePost,
+} from '../shared/media-grid.js';
+import {
   analyzeHashtags,
   detectPlatformFromUrl,
   PLATFORM_META,
@@ -10,21 +19,33 @@ import {
   getDrafts,
   getLastScanSnapshot,
   getLibraryItems,
+  getPreferences,
   getScanHistory,
   saveDraft,
-  saveToLibrary,
+  setPreferences,
 } from '../shared/storage-service.js';
 import { initTabs } from '../shared/tabs.js';
 import { showToast } from '../shared/toast.js';
+import { icon, initTheme, openAndScan, platformMark, relativeTime, scanTab, withBusy } from '../shared/ui.js';
 
 const openWorkspaceBtn = document.getElementById('open-workspace-btn');
+const hero = document.getElementById('sp-hero');
+const platformMarkHost = document.getElementById('sp-platform-mark');
 const platformBadge = document.getElementById('sp-platform-badge');
 const tabTitleEl = document.getElementById('sp-tab-title');
 const scanBtn = document.getElementById('sp-scan-btn');
+const launchHost = document.getElementById('sp-launch');
+const urlForm = document.getElementById('sp-url-form');
+const urlInput = document.getElementById('sp-url-input');
+const urlBtn = document.getElementById('sp-url-btn');
+const deepToggle = document.getElementById('sp-deep-toggle');
 const dayStripHost = document.getElementById('sp-day-strip');
 const scanEmptyNote = document.getElementById('scan-empty-note');
+const scanHead = document.getElementById('scan-head');
 const scanSummary = document.getElementById('scan-summary');
 const scanResults = document.getElementById('scan-results');
+const saveAllBtn = document.getElementById('sp-save-all-btn');
+const downloadAllBtn = document.getElementById('sp-download-all-btn');
 
 const draftForm = document.getElementById('sp-draft-form');
 const draftPlatform = document.getElementById('sp-draft-platform');
@@ -34,26 +55,50 @@ const meterLine = document.getElementById('sp-meter-line');
 const copyBtn = document.getElementById('sp-copy-btn');
 
 let currentActiveTab = null;
+let currentSnapshot = null;
+
+function reportScan(res) {
+  if (res?.ok && res.snapshot) {
+    renderSnapshot(res.snapshot);
+    showToast(`Collected ${res.snapshot.mediaItems.length} media and ${res.snapshot.postLinks.length} posts.`, {
+      tone: 'success',
+    });
+  } else if (res && !res.ok) {
+    showToast(res.error || 'Could not scan the page.', { tone: 'error' });
+  }
+}
+
+async function launch(request) {
+  const res = await openAndScan({ ...request, deep: deepToggle.checked });
+  reportScan(res);
+  return res;
+}
 
 async function refreshActiveTab() {
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
   currentActiveTab = tab ?? null;
 
   const platform = detectPlatformFromUrl(tab?.url);
+  platformMarkHost.replaceChildren(platformMark(platform, 38));
+
   if (platform) {
+    hero.dataset.state = 'live';
     platformBadge.dataset.tone = 'live';
     platformBadge.replaceChildren();
     const dot = document.createElement('span');
     dot.className = 'live-dot is-pulsing';
     dot.setAttribute('aria-hidden', 'true');
-    platformBadge.append(dot, document.createTextNode(`${PLATFORM_META[platform].label} Live`));
+    platformBadge.append(dot, document.createTextNode(`${PLATFORM_META[platform].label} ready`));
     tabTitleEl.textContent = tab.title || tab.url;
-    scanBtn.disabled = false;
+    scanBtn.hidden = false;
+    launchHost.hidden = true;
   } else {
+    hero.dataset.state = 'idle';
     platformBadge.dataset.tone = 'muted';
-    platformBadge.textContent = '○ Standby';
-    tabTitleEl.textContent = tab?.title || 'Open Facebook, Instagram, or Threads';
-    scanBtn.disabled = true;
+    platformBadge.textContent = 'Not a social page';
+    tabTitleEl.textContent = 'Open a site below and it is scanned for you.';
+    scanBtn.hidden = true;
+    launchHost.hidden = false;
   }
 }
 
@@ -64,148 +109,36 @@ async function refreshStrip() {
     getDrafts(),
   ]);
   const events = [
-    ...scans.map((s) => ({
-      id: s.id,
-      kind: 'scan',
-      title: s.title,
-      platform: s.platform,
-      timestamp: s.scannedAt,
-    })),
-    ...library.map((l) => ({
-      id: l.id,
-      kind: 'library',
-      title: l.title,
-      platform: l.platform,
-      timestamp: l.savedAt,
-    })),
-    ...drafts.map((d) => ({
-      id: d.id,
-      kind: 'draft',
-      title: d.title,
-      platform: d.platform,
-      timestamp: d.updatedAt,
-    })),
+    ...scans.map((s) => ({ id: s.id, kind: 'scan', title: s.title, platform: s.platform, timestamp: s.scannedAt })),
+    ...library.map((l) => ({ id: l.id, kind: 'library', title: l.title, platform: l.platform, timestamp: l.savedAt })),
+    ...drafts.map((d) => ({ id: d.id, kind: 'draft', title: d.title, platform: d.platform, timestamp: d.updatedAt })),
   ];
   renderDayStrip(dayStripHost, { events, compact: true });
 }
 
 function renderSnapshot(snapshot) {
-  if (!snapshot) {
+  currentSnapshot = snapshot ?? null;
+  scanResults.replaceChildren();
+
+  const total = (snapshot?.mediaItems?.length ?? 0) + (snapshot?.postLinks?.length ?? 0);
+  if (!snapshot || total === 0) {
     scanEmptyNote.hidden = false;
-    scanSummary.hidden = true;
-    scanResults.replaceChildren();
+    scanHead.hidden = true;
+    scanEmptyNote.querySelector('h3').textContent = snapshot ? 'Nothing found on that page' : 'Nothing scanned yet';
     return;
   }
 
   scanEmptyNote.hidden = true;
-  scanSummary.hidden = false;
+  scanHead.hidden = false;
   const label = PLATFORM_META[snapshot.platform]?.label || snapshot.platform;
-  scanSummary.textContent = `${label} · ${snapshot.mediaItems.length} media · ${snapshot.postLinks.length} posts`;
+  scanSummary.textContent = `${label} · ${snapshot.mediaItems.length} media · ${snapshot.postLinks.length} posts · ${relativeTime(snapshot.scannedAt)}`;
+  downloadAllBtn.disabled = !snapshot.mediaItems.some(canDownload);
 
-  scanResults.replaceChildren();
-
-  for (const media of snapshot.mediaItems.slice(0, 20)) {
-    const card = document.createElement('article');
-    card.className = 'card';
-
-    if (media.kind === 'image' && media.url.startsWith('https://')) {
-      const img = document.createElement('img');
-      img.src = media.url;
-      img.alt = media.alt || 'Scanned social image';
-      img.loading = 'lazy';
-      card.append(img);
-    } else if (media.posterUrl && media.posterUrl.startsWith('https://')) {
-      const img = document.createElement('img');
-      img.src = media.posterUrl;
-      img.alt = media.alt || 'Scanned video poster';
-      img.loading = 'lazy';
-      card.append(img);
-    }
-
-    const p = document.createElement('p');
-    p.className = 'scan-item-meta';
-    p.textContent = media.alt || media.url;
-    card.append(p);
-
-    const footer = document.createElement('footer');
-
-    const saveBtn = document.createElement('button');
-    saveBtn.type = 'button';
-    saveBtn.className = 'btn btn-sm';
-    saveBtn.textContent = 'Save';
-    saveBtn.addEventListener('click', async () => {
-      const { added } = await saveToLibrary({
-        platform: snapshot.platform,
-        kind: media.kind,
-        title: media.alt || snapshot.title,
-        url: media.url,
-        previewUrl: media.posterUrl || (media.kind === 'image' ? media.url : ''),
-      });
-      showToast(added ? 'Saved item to Library.' : 'Already in your Library.', {
-        tone: added ? 'success' : 'info',
-      });
-    });
-    footer.append(saveBtn);
-
-    if (!media.isBlobStream && media.url.startsWith('https://')) {
-      const dlBtn = document.createElement('button');
-      dlBtn.type = 'button';
-      dlBtn.className = 'btn btn-sm btn-primary';
-      dlBtn.textContent = 'Download';
-      dlBtn.addEventListener('click', async () => {
-        const res = await chrome.runtime.sendMessage({
-          type: MESSAGE_TYPES.DOWNLOAD_MEDIA,
-          url: media.url,
-          kind: media.kind,
-          platform: snapshot.platform,
-        });
-        showToast(res?.ok ? 'Download started.' : res?.error || 'Download failed.', {
-          tone: res?.ok ? 'success' : 'error',
-        });
-      });
-      footer.append(dlBtn);
-    }
-
-    card.append(footer);
-    scanResults.append(card);
+  for (const media of snapshot.mediaItems.slice(0, 60)) {
+    scanResults.append(mediaTile(media, snapshot));
   }
-
-  for (const post of snapshot.postLinks.slice(0, 10)) {
-    const card = document.createElement('article');
-    card.className = 'card';
-
-    const p = document.createElement('p');
-    p.className = 'scan-item-meta';
-    p.textContent = post.snippet;
-    card.append(p);
-
-    const footer = document.createElement('footer');
-    const saveBtn = document.createElement('button');
-    saveBtn.type = 'button';
-    saveBtn.className = 'btn btn-sm';
-    saveBtn.textContent = 'Save Post';
-    saveBtn.addEventListener('click', async () => {
-      const { added } = await saveToLibrary({
-        platform: snapshot.platform,
-        kind: 'post',
-        title: post.snippet.slice(0, 120),
-        url: post.url,
-      });
-      showToast(added ? 'Post saved to Library.' : 'Post already saved.', {
-        tone: added ? 'success' : 'info',
-      });
-    });
-
-    const openLink = document.createElement('a');
-    openLink.className = 'btn btn-sm';
-    openLink.href = post.url;
-    openLink.target = '_blank';
-    openLink.rel = 'noopener noreferrer';
-    openLink.textContent = 'Open';
-
-    footer.append(saveBtn, openLink);
-    card.append(footer);
-    scanResults.append(card);
+  for (const post of snapshot.postLinks.slice(0, 30)) {
+    scanResults.append(postCard(post, snapshot));
   }
 }
 
@@ -228,26 +161,56 @@ function updateDraftMeter() {
 
 scanBtn.addEventListener('click', async () => {
   if (!currentActiveTab?.id) return;
-  scanBtn.disabled = true;
-  scanBtn.textContent = 'Scanning…';
-  try {
-    const res = await chrome.runtime.sendMessage({
-      type: MESSAGE_TYPES.SCAN_TAB,
-      tabId: currentActiveTab.id,
-    });
-    if (res?.ok && res.snapshot) {
-      renderSnapshot(res.snapshot);
-      await refreshStrip();
-      showToast(`Collected ${res.snapshot.mediaItems.length} media and ${res.snapshot.postLinks.length} posts.`, {
-        tone: 'success',
-      });
-    } else {
-      showToast(res?.error || 'Could not scan active tab.', { tone: 'error' });
-    }
-  } finally {
-    scanBtn.disabled = false;
-    scanBtn.textContent = 'Scan Page';
+  const res = await withBusy(scanBtn, 'Scanning…', () => scanTab(currentActiveTab.id, { deep: deepToggle.checked }));
+  reportScan(res);
+});
+
+urlForm.addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const value = urlInput.value.trim();
+  if (!value) {
+    urlInput.focus();
+    return;
   }
+  const res = await withBusy(urlBtn, 'Opening…', () => launch({ url: value }));
+  if (res?.ok) urlInput.value = '';
+});
+
+deepToggle.addEventListener('change', () => {
+  void setPreferences({ deepScan: deepToggle.checked });
+});
+
+saveAllBtn.addEventListener('click', async () => {
+  if (!currentSnapshot) return;
+  const snapshot = currentSnapshot;
+  const added = await withBusy(saveAllBtn, 'Saving…', async () => {
+    let count = 0;
+    for (const media of snapshot.mediaItems) {
+      if (await saveMedia(media, snapshot, { silent: true })) count += 1;
+    }
+    for (const post of snapshot.postLinks) {
+      if (await savePost(post, snapshot, { silent: true })) count += 1;
+    }
+    return count;
+  });
+  showToast(added ? `Saved ${added} items to Library.` : 'Everything is already in your Library.', {
+    tone: added ? 'success' : 'info',
+  });
+});
+
+downloadAllBtn.addEventListener('click', async () => {
+  if (!currentSnapshot) return;
+  const snapshot = currentSnapshot;
+  const started = await withBusy(downloadAllBtn, 'Starting…', async () => {
+    let count = 0;
+    for (const media of snapshot.mediaItems.filter(canDownload)) {
+      if (await downloadMedia(media, snapshot.platform, { silent: true })) count += 1;
+    }
+    return count;
+  });
+  showToast(started ? `Started ${started} downloads.` : 'Nothing here can be downloaded directly.', {
+    tone: started ? 'success' : 'info',
+  });
 });
 
 openWorkspaceBtn.addEventListener('click', async () => {
@@ -271,12 +234,14 @@ draftForm.addEventListener('submit', async (event) => {
   draftTitle.value = '';
   draftBody.value = '';
   updateDraftMeter();
-  await refreshStrip();
   showToast('Draft saved locally.', { tone: 'success' });
 });
 
 copyBtn.addEventListener('click', async () => {
-  if (!draftBody.value) return;
+  if (!draftBody.value) {
+    showToast('Nothing to copy yet.');
+    return;
+  }
   await navigator.clipboard.writeText(draftBody.value);
   showToast('Copied draft text to clipboard.', { tone: 'success' });
 });
@@ -285,23 +250,35 @@ chrome.tabs.onActivated.addListener(() => {
   void refreshActiveTab();
 });
 
-chrome.tabs.onUpdated.addListener((_tabId, changeInfo) => {
-  if (changeInfo.url || changeInfo.status === 'complete') {
+chrome.tabs.onUpdated.addListener((tabId, changeInfo) => {
+  if (tabId !== currentActiveTab?.id && !changeInfo.url) return;
+  if (changeInfo.url || changeInfo.title || changeInfo.status === 'complete') {
     void refreshActiveTab();
   }
 });
 
+chrome.windows.onFocusChanged.addListener(() => {
+  void refreshActiveTab();
+});
+
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area !== 'local') return;
+  if (changes[STORAGE_KEYS.LAST_SCAN]) {
+    const next = changes[STORAGE_KEYS.LAST_SCAN].newValue ?? null;
+    if (next?.scannedAt !== currentSnapshot?.scannedAt) renderSnapshot(next);
+  }
   if (changes[STORAGE_KEYS.SCAN_HISTORY] || changes[STORAGE_KEYS.LIBRARY] || changes[STORAGE_KEYS.DRAFTS]) {
     void refreshStrip();
   }
 });
 
 document.addEventListener('DOMContentLoaded', async () => {
+  void initTheme(document.getElementById('sp-theme-btn'));
   initTabs(document.getElementById('sp-tabs-root'));
+  document.getElementById('sp-empty-art').append(icon('scan', 24));
+  launchHost.append(launchTiles((platform) => launch({ platform })));
+  deepToggle.checked = Boolean((await getPreferences()).deepScan);
   updateDraftMeter();
   await Promise.all([refreshActiveTab(), refreshStrip()]);
-  const lastScan = await getLastScanSnapshot();
-  renderSnapshot(lastScan);
+  renderSnapshot(await getLastScanSnapshot());
 });

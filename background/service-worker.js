@@ -23,21 +23,18 @@ chrome.runtime.onInstalled.addListener(async (details) => {
   if (!Array.isArray(existing[STORAGE_KEYS.TEMPLATES])) {
     updates[STORAGE_KEYS.TEMPLATES] = DEFAULT_TEMPLATES;
   }
-  if (!existing[STORAGE_KEYS.PREFERENCES]) {
-    updates[STORAGE_KEYS.PREFERENCES] = DEFAULT_PREFERENCES;
-  }
+  updates[STORAGE_KEYS.PREFERENCES] = { ...DEFAULT_PREFERENCES, ...(existing[STORAGE_KEYS.PREFERENCES] ?? {}) };
 
   if (Object.keys(updates).length > 0) {
     await chrome.storage.local.set(updates);
   }
 });
 
-chrome.commands.onCommand.addListener(async (command) => {
-  if (command !== 'open-side-panel') return;
-  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-  if (tab?.windowId) {
-    await chrome.sidePanel.open({ windowId: tab.windowId });
-  }
+// sidePanel.open() must run inside the user gesture, so use the tab Chrome passes in
+// instead of awaiting a tab query first.
+chrome.commands.onCommand.addListener((command, tab) => {
+  if (command !== 'open-side-panel' || !tab?.windowId) return;
+  void chrome.sidePanel.open({ windowId: tab.windowId });
 });
 
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { MESSAGE_TYPES, STORAGE_KEYS } from '../background/config.js';
-import { handleInternalMessage } from '../background/message-router.js';
+import { handleInternalMessage, normalizeSocialInput } from '../background/message-router.js';
 
 test('GET_OPEN_SOCIAL_TABS annotates platform for matching tabs', async () => {
   const res = await handleInternalMessage(
@@ -126,4 +126,107 @@ test('INSPECT_URL_HEADERS enforces host allowlist and returns headers', async ()
 test('unknown message action returns ok=false error', async () => {
   const res = await handleInternalMessage({ type: 'NON_EXISTENT' }, {}, {});
   assert.equal(res.ok, false);
+});
+
+test('normalizeSocialInput accepts links, bare hosts and @usernames', () => {
+  assert.equal(normalizeSocialInput('@natgeo'), 'https://www.instagram.com/natgeo');
+  assert.equal(normalizeSocialInput('natgeo', 'threads'), 'https://www.threads.com/@natgeo');
+  assert.equal(normalizeSocialInput('instagram.com/p/abc'), 'https://instagram.com/p/abc');
+  assert.equal(normalizeSocialInput('http://www.facebook.com/x'), 'https://www.facebook.com/x');
+  assert.equal(normalizeSocialInput('  '), '');
+});
+
+test('OPEN_AND_SCAN opens a new tab when none is open, then scans it', async () => {
+  const created = [];
+  const snap = { platform: 'instagram', title: 'IG', url: 'https://www.instagram.com/', mediaItems: [], postLinks: [] };
+  const res = await handleInternalMessage(
+    { type: MESSAGE_TYPES.OPEN_AND_SCAN, platform: 'instagram', deep: true },
+    {},
+    {
+      settleMs: 0,
+      tabsApi: {
+        query: async () => [],
+        create: async (props) => {
+          created.push(props);
+          return { id: 9 };
+        },
+        get: async () => ({ id: 9, url: 'https://www.instagram.com/', status: 'complete' }),
+      },
+      scriptingApi: {
+        executeScript: async ({ args }) => {
+          assert.equal(args[0].deep, true);
+          return [{ result: snap }];
+        },
+      },
+      storageApi: { get: async () => ({}), set: async () => {} },
+    },
+  );
+  assert.equal(res.ok, true);
+  assert.equal(res.created, true);
+  assert.equal(res.tabId, 9);
+  assert.deepEqual(created, [{ url: 'https://www.instagram.com/', active: true }]);
+});
+
+test('OPEN_AND_SCAN reuses an open platform tab and rejects other sites', async () => {
+  const updated = [];
+  const deps = {
+    settleMs: 0,
+    tabsApi: {
+      query: async () => [
+        { id: 3, windowId: 1, url: 'https://www.facebook.com/me', lastAccessed: 5 },
+        { id: 4, windowId: 1, url: 'https://www.threads.net/@a', lastAccessed: 9 },
+      ],
+      update: async (id, props) => {
+        updated.push([id, props]);
+        return { id, windowId: 1 };
+      },
+      create: async () => {
+        throw new Error('should not create');
+      },
+    },
+    windowsApi: { update: async () => {} },
+  };
+  const res = await handleInternalMessage(
+    { type: MESSAGE_TYPES.OPEN_AND_SCAN, platform: 'threads', scan: false },
+    {},
+    deps,
+  );
+  assert.equal(res.ok, true);
+  assert.equal(res.tabId, 4);
+  assert.equal(res.created, false);
+  assert.deepEqual(updated, [[4, { active: true }]]);
+
+  const bad = await handleInternalMessage(
+    { type: MESSAGE_TYPES.OPEN_AND_SCAN, url: 'https://example.com/x' },
+    {},
+    deps,
+  );
+  assert.equal(bad.ok, false);
+});
+
+test('SCAN_TAB without a tab id falls back to the most recent social tab', async () => {
+  let scanned = null;
+  const res = await handleInternalMessage(
+    { type: MESSAGE_TYPES.SCAN_TAB },
+    {},
+    {
+      tabsApi: {
+        query: async (q) => (q.active
+          ? [{ id: 1, url: 'chrome-extension://abc/dashboard/dashboard.html' }]
+          : [
+            { id: 2, url: 'https://www.instagram.com/a', lastAccessed: 1 },
+            { id: 7, url: 'https://www.facebook.com/b', lastAccessed: 8 },
+          ]),
+      },
+      scriptingApi: {
+        executeScript: async ({ target }) => {
+          scanned = target.tabId;
+          return [{ result: { platform: 'facebook', title: 't', url: 'u', mediaItems: [], postLinks: [] } }];
+        },
+      },
+      storageApi: { get: async () => ({}), set: async () => {} },
+    },
+  );
+  assert.equal(res.ok, true);
+  assert.equal(scanned, 7);
 });
