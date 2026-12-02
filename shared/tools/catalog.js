@@ -174,6 +174,141 @@ export const INSTAGRAM_TOOLS = Object.freeze([
   },
 ].map((tool) => Object.freeze({ platform: 'instagram', confirmed: false, ...tool })));
 
+export const THREADS_TOOLS = Object.freeze([
+  {
+    id: 'th-unfollow',
+    group: 'Following',
+    title: 'Unfollow',
+    desc: 'See everyone you follow on Threads and unfollow in bulk.',
+    load: all('following'),
+    action: 'unfollow',
+    verb: 'Unfollow',
+    noun: 'account',
+  },
+  {
+    id: 'th-unfollow-non-followers',
+    group: 'Following',
+    title: 'Unfollow non-followers',
+    desc: "Find accounts that don't follow you back and unfollow them.",
+    load: onlyIn('following', 'followers'),
+    action: 'unfollow',
+    verb: 'Unfollow',
+    noun: 'account',
+  },
+  {
+    id: 'th-mute',
+    group: 'Following',
+    title: 'Mute',
+    desc: 'Mute accounts without unfollowing.',
+    load: all('following'),
+    action: 'mute',
+    verb: 'Mute',
+    noun: 'account',
+  },
+  {
+    id: 'th-block-following',
+    group: 'Following',
+    title: 'Block following',
+    desc: 'Block accounts from your following list.',
+    load: all('following'),
+    action: 'block',
+    verb: 'Block',
+    noun: 'account',
+  },
+  {
+    id: 'th-restrict-following',
+    group: 'Following',
+    title: 'Restrict following',
+    desc: 'Restrict accounts from your following list.',
+    load: all('following'),
+    action: 'restrict',
+    verb: 'Restrict',
+    noun: 'account',
+  },
+  {
+    id: 'th-follow-back',
+    group: 'Followers',
+    title: 'Follow back',
+    desc: "Follow the accounts that follow you and you don't follow yet.",
+    load: onlyIn('followers', 'following'),
+    action: 'follow',
+    verb: 'Follow',
+    noun: 'account',
+  },
+  {
+    id: 'th-remove-followers',
+    group: 'Followers',
+    title: 'Remove followers',
+    desc: 'Review your followers and remove any of them.',
+    load: all('followers'),
+    action: 'removeFollower',
+    verb: 'Remove',
+    noun: 'follower',
+  },
+  {
+    id: 'th-block-followers',
+    group: 'Followers',
+    title: 'Block followers',
+    desc: 'Block accounts from your followers list.',
+    load: all('followers'),
+    action: 'block',
+    verb: 'Block',
+    noun: 'follower',
+  },
+  {
+    id: 'th-restrict-followers',
+    group: 'Followers',
+    title: 'Restrict followers',
+    desc: 'Restrict accounts from your followers list.',
+    load: all('followers'),
+    action: 'restrict',
+    verb: 'Restrict',
+    noun: 'follower',
+  },
+  {
+    id: 'th-delete-posts',
+    group: 'Posts',
+    title: 'Delete posts',
+    desc: 'See all your threads and delete them in bulk. Deleted posts cannot be restored here.',
+    load: all('posts'),
+    action: 'deletePost',
+    verb: 'Delete',
+    noun: 'post',
+  },
+  {
+    id: 'th-delete-replies',
+    group: 'Posts',
+    title: 'Delete replies',
+    desc: 'See all your replies and delete them in bulk.',
+    load: all('replies'),
+    action: 'deletePost',
+    verb: 'Delete',
+    noun: 'reply',
+  },
+  {
+    id: 'th-remove-reposts',
+    group: 'Posts',
+    title: 'Remove reposts',
+    desc: 'Review what you reposted and undo any of them.',
+    load: all('reposts'),
+    action: 'unrepost',
+    verb: 'Remove',
+    noun: 'repost',
+  },
+  {
+    id: 'th-unblock',
+    group: 'Lists',
+    title: 'Unblock',
+    desc: 'Review your blocked accounts and unblock them.',
+    load: all('blocked'),
+    action: 'unblock',
+    verb: 'Unblock',
+    noun: 'account',
+  },
+].map((tool) => Object.freeze({ platform: 'threads', confirmed: false, ...tool })));
+
+export const PLATFORM_TOOLS = Object.freeze({ instagram: INSTAGRAM_TOOLS, threads: THREADS_TOOLS });
+
 export const TOOL_GROUPS = Object.freeze(['Following', 'Followers', 'Posts', 'Lists']);
 
 /**
@@ -192,6 +327,8 @@ export function filterItems(items, { query = '', flag = 'all', from = 0, to = 0,
     if (flag === 'public' && item.flags?.private) return false;
     if (flag === 'video' && !item.flags?.video) return false;
     if (flag === 'photo' && item.flags?.video) return false;
+    if (flag === 'media' && !item.flags?.media) return false;
+    if (flag === 'text' && item.flags?.media) return false;
     if (from && (item.timestamp ?? 0) < from) return false;
     if (to && (item.timestamp ?? 0) > to) return false;
     return true;

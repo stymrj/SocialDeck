@@ -4,25 +4,32 @@ const API_ROOT = 'https://www.instagram.com/api/v1/';
 const WEB_APP_ID = '936619743392459';
 
 /**
- * Instagram web API client. Requests go straight from the extension to instagram.com
- * with the browser's own session; nothing is sent anywhere else. The CSRF token is read
- * only to fill the request header Instagram requires and is never stored or shown.
+ * Signed-in web API session for a Meta site (Instagram or Threads). Requests go straight
+ * from the extension to the site with the browser's own session; nothing is sent anywhere
+ * else. The CSRF token is read only to fill the request header the site requires and is
+ * never stored or shown.
  *
- * @param {object} [deps]
- * @param {typeof fetch} [deps.fetchImpl]
- * @param {(name: string) => Promise<string | null>} [deps.readCookie]
+ * @param {object} site
+ * @param {string} site.name Display name used in messages.
+ * @param {string} site.apiRoot
+ * @param {string} site.appId
+ * @param {string[]} site.cookieUrls Tried in order; the first with a cookie wins.
+ * @param {typeof fetch} [site.fetchImpl]
+ * @param {(name: string) => Promise<string | null>} [site.readCookie]
  */
-export function createInstagramClient({ fetchImpl, readCookie } = {}) {
+export function createApiSession({ name, apiRoot, appId, cookieUrls, fetchImpl, readCookie }) {
   const doFetch = fetchImpl ?? ((...args) => fetch(...args));
-  const cookie = readCookie ?? (async (name) => {
-    const found = await chrome.cookies.get({ url: 'https://www.instagram.com', name });
-    return found?.value ?? null;
+  const cookie = readCookie ?? (async (cookieName) => {
+    for (const url of cookieUrls) {
+      const found = await chrome.cookies.get({ url, name: cookieName });
+      if (found?.value) return found.value;
+    }
+    return null;
   });
-
   async function getSession() {
     const [userId, csrfToken] = await Promise.all([cookie('ds_user_id'), cookie('csrftoken')]);
     if (!userId || !csrfToken) {
-      throw new FatalToolError('Sign in to Instagram in this browser, then try again.', 'signed-out');
+      throw new FatalToolError(`Sign in to ${name} in this browser, then try again.`, 'signed-out');
     }
     return { userId, csrfToken };
   }
@@ -31,7 +38,7 @@ export function createInstagramClient({ fetchImpl, readCookie } = {}) {
     const { csrfToken } = await getSession();
     const headers = {
       'X-CSRFToken': csrfToken,
-      'X-IG-App-ID': WEB_APP_ID,
+      'X-IG-App-ID': appId,
       'X-Requested-With': 'XMLHttpRequest',
     };
     const init = { method, headers, credentials: 'include' };
@@ -42,9 +49,9 @@ export function createInstagramClient({ fetchImpl, readCookie } = {}) {
 
     let response;
     try {
-      response = await doFetch(API_ROOT + path, init);
+      response = await doFetch(apiRoot + path, init);
     } catch {
-      throw new Error('Network error while contacting Instagram.');
+      throw new Error(`Network error while contacting ${name}.`);
     }
 
     let data = null;
@@ -56,19 +63,40 @@ export function createInstagramClient({ fetchImpl, readCookie } = {}) {
 
     const message = String(data?.message ?? '');
     if (data?.require_login || response.status === 401 || (!data && /\/accounts\/login/.test(response.url ?? ''))) {
-      throw new FatalToolError('Instagram asked you to sign in again. Sign in, then try again.', 'signed-out');
+      throw new FatalToolError(`${name} asked you to sign in again. Sign in, then try again.`, 'signed-out');
     }
     if (/checkpoint|challenge/i.test(message) || data?.checkpoint_url) {
-      throw new FatalToolError('Instagram wants you to confirm your identity. Open Instagram and complete the check.', 'checkpoint');
+      throw new FatalToolError(`${name} wants you to confirm your identity. Open ${name} and complete the check.`, 'checkpoint');
     }
     if (response.status === 429 || data?.spam || /feedback_required|wait a few minutes|try again later/i.test(message)) {
-      throw new FatalToolError('Instagram is limiting actions on this account right now. Wait a few hours before running more.', 'rate-limited');
+      throw new FatalToolError(`${name} is limiting actions on this account right now. Wait a few hours before running more.`, 'rate-limited');
     }
     if (!response.ok || !data || data.status === 'fail') {
-      throw new Error(message || `Instagram returned an error (${response.status}).`);
+      throw new Error(message || `${name} returned an error (${response.status}).`);
     }
     return data;
   }
+
+  const post = (path, form) => request(path, { method: 'POST', form });
+
+  return { getSession, request, post };
+}
+
+/**
+ * Instagram tools client.
+ * @param {object} [deps]
+ * @param {typeof fetch} [deps.fetchImpl]
+ * @param {(name: string) => Promise<string | null>} [deps.readCookie]
+ */
+export function createInstagramClient({ fetchImpl, readCookie } = {}) {
+  const { getSession, request, post } = createApiSession({
+    name: 'Instagram',
+    apiRoot: API_ROOT,
+    appId: WEB_APP_ID,
+    cookieUrls: ['https://www.instagram.com'],
+    fetchImpl,
+    readCookie,
+  });
 
   const toUser = (user) => ({
     id: String(user.pk ?? user.pk_id ?? user.id ?? user.user_id),
@@ -147,8 +175,6 @@ export function createInstagramClient({ fetchImpl, readCookie } = {}) {
       };
     },
   };
-
-  const post = (path, form) => request(path, { method: 'POST', form });
 
   /** Single-item actions. Each resolves on success and throws otherwise. */
   const actions = {

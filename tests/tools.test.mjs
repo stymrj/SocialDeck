@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { filterItems, INSTAGRAM_TOOLS, itemsToCsv } from '../shared/tools/catalog.js';
+import { filterItems, INSTAGRAM_TOOLS, itemsToCsv, THREADS_TOOLS } from '../shared/tools/catalog.js';
 import { createInstagramClient, differenceById, loadAll } from '../shared/tools/instagram.js';
+import { createThreadsClient } from '../shared/tools/threads.js';
 import { estimateDurationMs, FatalToolError, PACE_PRESETS, runBatch } from '../shared/tools/runner.js';
 
 const pace = { minMs: 100, maxMs: 300, breakEvery: 2, breakMs: 5000 };
@@ -185,4 +186,52 @@ test('comparison tools refuse a half-read list instead of reporting false non-fo
     onProgress: () => controller.abort(),
   });
   await assert.rejects(load, /stopped before both lists/);
+});
+
+function fakeThreads(routes) {
+  const calls = [];
+  const cookies = { ds_user_id: '42', csrftoken: 'tok' };
+  const client = createThreadsClient({
+    readCookie: async (name) => cookies[name] ?? null,
+    fetchImpl: async (url, init) => {
+      calls.push({ url, init });
+      const route = routes[url.replace('https://www.threads.com/api/v1/', '')] ?? routes['*'];
+      const { status = 200, body = { status: 'ok' } } = route;
+      return { ok: status >= 200 && status < 300, status, url, json: async () => body };
+    },
+  });
+  return { client, calls };
+}
+
+test('threads client lists own posts and replies, and reposts by their original post', async () => {
+  const mine = { pk: 10, code: 'abc', user: { pk: 42, username: 'me' }, caption: { text: 'hello' }, taken_at: 1700000000 };
+  const theirs = { pk: 20, code: 'zzz', user: { pk: 7, username: 'them' }, caption: { text: 'original' } };
+  const repost = { pk: 30, user: { pk: 42, username: 'me' }, text_post_app_info: { share_info: { reposted_post: theirs } } };
+  const { client, calls } = fakeThreads({
+    'text_feed/42/profile/': { body: { threads: [{ thread_items: [{ post: mine }] }, { thread_items: [{ post: theirs }] }], status: 'ok' } },
+    'text_feed/42/profile/replies/': { body: { threads: [{ thread_items: [{ post: theirs }, { post: mine }] }], status: 'ok' } },
+    'text_feed/42/profile/reposts/': { body: { threads: [{ thread_items: [{ post: repost }] }], status: 'ok' } },
+  });
+  const posts = await loadAll(client.sources.posts);
+  assert.deepEqual(posts.map((p) => p.id), ['10']);
+  assert.equal(posts[0].url, 'https://www.threads.com/@me/post/abc');
+  assert.equal(posts[0].flags.media, false);
+  assert.deepEqual((await loadAll(client.sources.replies)).map((p) => p.id), ['10']);
+  assert.deepEqual((await loadAll(client.sources.reposts)).map((p) => p.id), ['20']);
+  assert.equal(calls[0].init.headers['X-IG-App-ID'], '238260118697367');
+});
+
+test('threads actions post to the expected endpoints and every tool has an action', async () => {
+  const { client, calls } = fakeThreads({ '*': {} });
+  for (const tool of THREADS_TOOLS) assert.equal(typeof client.actions[tool.action], 'function', tool.id);
+  await client.actions.deletePost({ id: '10' });
+  await client.actions.unrepost({ id: '20' });
+  await client.actions.unfollow({ id: '7' });
+  assert.deepEqual(calls.map((c) => c.url.replace('https://www.threads.com/api/v1/', '')), [
+    'media/10_42/delete/?media_type=TEXT_POST',
+    'repost/delete_text_app_repost/',
+    'friendships/destroy/7/',
+  ]);
+  assert.equal(calls[1].init.body, 'original_media_id=20');
+  assert.ok(calls.every((c) => c.init.method === 'POST' && c.init.headers['X-CSRFToken'] === 'tok'));
 });

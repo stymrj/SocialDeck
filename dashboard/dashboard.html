@@ -183,8 +183,8 @@
           </header>
 
           <div class="tablist" role="tablist" aria-label="Platform" id="tools-platforms">
-            <button type="button" role="tab" id="tools-tab-instagram" aria-selected="true" tabindex="0">Instagram</button>
-            <button type="button" role="tab" id="tools-tab-threads" aria-selected="false" tabindex="-1" disabled title="Not built yet">Threads</button>
+            <button type="button" role="tab" id="tools-tab-instagram" data-platform="instagram" aria-selected="true" tabindex="0">Instagram</button>
+            <button type="button" role="tab" id="tools-tab-threads" data-platform="threads" aria-selected="false" tabindex="-1">Threads</button>
             <button type="button" role="tab" id="tools-tab-facebook" aria-selected="false" tabindex="-1" disabled title="Not built yet">Facebook</button>
           </div>
 
@@ -209,7 +209,7 @@
                   <div>
                     <div class="tool-title-row">
                       <h2 id="tool-title"></h2>
-                      <span class="status-pill" data-tone="warn" id="tool-untested" title="Built from Instagram's web requests but not yet checked against a signed-in account">Untested</span>
+                      <span class="status-pill" data-tone="warn" id="tool-untested" title="Built from the site's web requests but not yet checked against a signed-in account">Untested</span>
                     </div>
                     <p class="muted-text" id="tool-desc"></p>
                   </div>
@@ -219,7 +219,7 @@
                   </div>
                 </div>
 
-                <p class="risk-note">Bulk actions are against Instagram's terms and too many too fast can get an account limited. Start with a small batch on Safe pace.</p>
+                <p class="risk-note" id="tool-risk">Bulk actions are against Instagram's terms and too many too fast can get an account limited. Start with a small batch on Safe pace.</p>
 
                 <div class="tool-filters">
                   <div class="field toolbar-grow">

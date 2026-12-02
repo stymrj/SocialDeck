@@ -1,14 +1,23 @@
 import { STORAGE_KEYS } from '../background/config.js';
 import { downloadTextFile } from '../shared/storage-service.js';
 import { showToast } from '../shared/toast.js';
-import { filterItems, INSTAGRAM_TOOLS, itemsToCsv, TOOL_GROUPS } from '../shared/tools/catalog.js';
+import { filterItems, itemsToCsv, PLATFORM_TOOLS, TOOL_GROUPS } from '../shared/tools/catalog.js';
 import { createInstagramClient } from '../shared/tools/instagram.js';
+import { createThreadsClient } from '../shared/tools/threads.js';
 import { abortableSleep, estimateDurationMs, FatalToolError, PACE_PRESETS, runBatch } from '../shared/tools/runner.js';
 import { button, icon, openAndScan, platformMark, relativeTime } from '../shared/ui.js';
 
 const PAGE_SIZE = 200;
-const client = createInstagramClient();
+const PLATFORMS = {
+  instagram: { id: 'instagram', label: 'Instagram', client: createInstagramClient(), cookieDomains: ['instagram.com'] },
+  threads: { id: 'threads', label: 'Threads', client: createThreadsClient(), cookieDomains: ['threads.com', 'threads.net'] },
+};
+let site = PLATFORMS.instagram;
 
+
+const platformTabs = document.getElementById('tools-platforms');
+const emptyArt = document.getElementById('tool-empty-art');
+const riskText = document.getElementById('tool-risk');
 const accountHost = document.getElementById('tools-account');
 const catalogHost = document.getElementById('tool-catalog');
 const historyHost = document.getElementById('tool-history');
@@ -50,13 +59,16 @@ const state = {
   shown: PAGE_SIZE,
   loading: null,
   running: null,
-  ownerId: null, // Instagram account the loaded list belongs to
+  ownerId: null, // account the loaded list belongs to
 };
 
 const USER_FLAGS = [['all', 'Everyone'], ['not-verified', 'Not verified'], ['verified', 'Verified'], ['private', 'Private'], ['public', 'Public']];
 const POST_FLAGS = [['all', 'All posts'], ['photo', 'Photos'], ['video', 'Videos']];
 
-const ACCOUNT_CHANGED = 'The Instagram account changed since this list was loaded. Load the list again.';
+const POST_FLAGS_THREADS = [['all', 'All posts'], ['text', 'Text only'], ['media', 'With media']];
+const accountChanged = () => `The ${site.label} account changed since this list was loaded. Load the list again.`;
+
+const isPostTool = (tool) => ['post', 'saved item', 'reply', 'repost'].includes(tool.noun);
 
 function plural(count, noun) {
   return `${count} ${noun}${count === 1 ? '' : 's'}`;
@@ -71,13 +83,13 @@ function formatDuration(ms) {
 
 async function loadProtected() {
   const data = await chrome.storage.local.get(STORAGE_KEYS.TOOL_PROTECTED);
-  state.protectedIds = new Set(data[STORAGE_KEYS.TOOL_PROTECTED]?.instagram ?? []);
+  state.protectedIds = new Set(data[STORAGE_KEYS.TOOL_PROTECTED]?.[site.id] ?? []);
 }
 
 async function saveProtected() {
   const data = await chrome.storage.local.get(STORAGE_KEYS.TOOL_PROTECTED);
   await chrome.storage.local.set({
-    [STORAGE_KEYS.TOOL_PROTECTED]: { ...(data[STORAGE_KEYS.TOOL_PROTECTED] ?? {}), instagram: [...state.protectedIds] },
+    [STORAGE_KEYS.TOOL_PROTECTED]: { ...(data[STORAGE_KEYS.TOOL_PROTECTED] ?? {}), [site.id]: [...state.protectedIds] },
   });
 }
 
@@ -124,7 +136,7 @@ async function renderAccount() {
   accountHost.replaceChildren();
   let session = null;
   try {
-    session = await client.getSession();
+    session = await site.client.getSession();
   } catch {
     session = null;
   }
@@ -135,7 +147,7 @@ async function renderAccount() {
     state.loaded = false;
     loadBtn.textContent = 'Load list';
     renderList();
-    statusEl.textContent = ACCOUNT_CHANGED;
+    statusEl.textContent = accountChanged();
   }
   const pill = document.createElement('span');
   pill.className = 'status-pill';
@@ -143,14 +155,14 @@ async function renderAccount() {
     pill.dataset.tone = 'ok';
     const dot = document.createElement('span');
     dot.className = 'live-dot';
-    pill.append(dot, document.createTextNode('Instagram signed in'));
+    pill.append(dot, document.createTextNode(`${site.label} signed in`));
     accountHost.append(pill);
   } else {
     pill.dataset.tone = 'warn';
-    pill.textContent = 'Instagram not signed in';
-    const open = button('Open Instagram', { icon: 'open', variant: 'btn-sm' });
+    pill.textContent = `${site.label} not signed in`;
+    const open = button(`Open ${site.label}`, { icon: 'open', variant: 'btn-sm' });
     open.addEventListener('click', () => {
-      void openAndScan({ platform: 'instagram', scan: false });
+      void openAndScan({ platform: site.id, scan: false });
     });
     accountHost.append(pill, open);
   }
@@ -160,7 +172,7 @@ async function renderAccount() {
 function renderCatalog() {
   catalogHost.replaceChildren();
   for (const group of TOOL_GROUPS) {
-    const tools = INSTAGRAM_TOOLS.filter((tool) => tool.group === group);
+    const tools = PLATFORM_TOOLS[site.id].filter((tool) => tool.group === group);
     if (tools.length === 0) continue;
     const heading = document.createElement('p');
     heading.className = 'eyebrow tool-group-title';
@@ -203,7 +215,8 @@ function selectTool(tool) {
   untestedBadge.hidden = tool.confirmed;
   searchInput.value = '';
   flagSelect.replaceChildren();
-  for (const [value, label] of tool.noun === 'post' || tool.noun === 'saved item' ? POST_FLAGS : USER_FLAGS) {
+  const postFlags = site.id === 'threads' ? POST_FLAGS_THREADS : POST_FLAGS;
+  for (const [value, label] of isPostTool(tool) ? postFlags : USER_FLAGS) {
     const opt = document.createElement('option');
     opt.value = value;
     opt.textContent = label;
@@ -211,7 +224,7 @@ function selectTool(tool) {
   }
   progressBox.hidden = true;
   logEl.replaceChildren();
-  statusEl.textContent = 'Press Load list to fetch your data from Instagram.';
+  statusEl.textContent = `Press Load list to fetch your data from ${site.label}.`;
   renderCatalog();
   renderList();
 }
@@ -319,8 +332,8 @@ function renderRow(item) {
     open.href = item.url;
     open.target = '_blank';
     open.rel = 'noopener noreferrer';
-    open.title = 'Open on Instagram';
-    open.setAttribute('aria-label', `Open ${item.title} on Instagram`);
+    open.title = `Open on ${site.label}`;
+    open.setAttribute('aria-label', `Open ${item.title} on ${site.label}`);
     open.append(icon('open', 14));
     actions.append(open);
   }
@@ -358,22 +371,22 @@ async function loadList() {
   state.shown = PAGE_SIZE;
   state.loaded = false;
   loadBtn.textContent = 'Stop loading';
-  statusEl.textContent = 'Loading from Instagram…';
+  statusEl.textContent = `Loading from ${site.label}…`;
   renderList();
   try {
-    const { userId } = await client.getSession();
+    const { userId } = await site.client.getSession();
     state.ownerId = userId;
-    const items = await tool.load(client, {
+    const items = await tool.load(site.client, {
       signal: controller.signal,
       sleep: abortableSleep,
       onProgress: (count) => {
-        statusEl.textContent = `Loading from Instagram… ${count} so far`;
+        statusEl.textContent = `Loading from ${site.label}… ${count} so far`;
       },
     });
-    const current = await client.getSession();
+    const current = await site.client.getSession();
     // Checked after the last await: the user may have picked another tool meanwhile.
     if (state.tool !== tool) return;
-    if (current.userId !== userId) throw new Error(ACCOUNT_CHANGED);
+    if (current.userId !== userId) throw new Error(accountChanged());
     state.items = items;
     state.loaded = true;
     if (controller.signal.aborted) showToast(`Loading stopped. ${items.length} loaded.`);
@@ -405,7 +418,7 @@ function askConfirm(tool, count, pace, dryRun) {
       : `${tool.verb} ${plural(count, tool.noun)}?`;
     confirmText.textContent = dryRun
       ? `SocialDeck walks through the list at ${pace.label} pace without changing anything. It takes ${formatDuration(estimateDurationMs(count, pace))}.`
-      : `This changes your Instagram account and takes ${formatDuration(estimateDurationMs(count, pace))} at ${pace.label} pace. Keep this tab open; you can stop at any time, but finished actions are not undone.`;
+      : `This changes your ${site.label} account and takes ${formatDuration(estimateDurationMs(count, pace))} at ${pace.label} pace. Keep this tab open; you can stop at any time, but finished actions are not undone.`;
     confirmBtn.textContent = dryRun ? 'Start dry run' : `${tool.verb} ${count}`;
     const onClose = () => {
       confirmDialog.removeEventListener('close', onClose);
@@ -435,11 +448,11 @@ async function startRun() {
   stopBtn.disabled = false;
   renderList();
 
-  const action = client.actions[tool.action];
+  const action = site.client.actions[tool.action];
   const ownerId = state.ownerId;
   // The list belongs to the account that loaded it; never act on it as another account.
   const perform = async (item) => {
-    if ((await client.getSession()).userId !== ownerId) throw new FatalToolError(ACCOUNT_CHANGED, 'account-changed');
+    if ((await site.client.getSession()).userId !== ownerId) throw new FatalToolError(accountChanged(), 'account-changed');
     return action(item);
   };
   const summary = await runBatch({
@@ -482,7 +495,7 @@ async function startRun() {
   showToast(`${reasonText}. ${summary.done} done, ${summary.failed} failed.`, {
     tone: summary.reason === 'completed' && summary.failed === 0 ? 'success' : 'info',
   });
-  await recordRun({ title: tool.title, dryRun, done: summary.done, failed: summary.failed, reason: summary.reason });
+  await recordRun({ title: `${site.label}: ${tool.title}`, dryRun, done: summary.done, failed: summary.failed, reason: summary.reason });
   renderList();
 }
 
@@ -523,18 +536,50 @@ window.addEventListener('beforeunload', (event) => {
   if (state.running) event.preventDefault();
 });
 chrome.cookies.onChanged.addListener((change) => {
-  if (change.cookie.domain.endsWith('instagram.com') && ['sessionid', 'ds_user_id'].includes(change.cookie.name)) void renderAccount();
+  const mine = site.cookieDomains.some((domain) => change.cookie.domain.endsWith(domain));
+  if (mine && ['sessionid', 'ds_user_id'].includes(change.cookie.name)) void renderAccount();
+});
+
+async function selectPlatform(id) {
+  if (state.running) {
+    showToast('Stop the current run before switching platforms.', { tone: 'error' });
+    return;
+  }
+  state.loading?.abort();
+  site = PLATFORMS[id];
+  state.tool = null;
+  state.items = [];
+  state.loaded = false;
+  state.ownerId = null;
+  state.selected.clear();
+  state.outcome.clear();
+  for (const tab of platformTabs.querySelectorAll("[role='tab']")) {
+    const active = tab.dataset.platform === id;
+    tab.setAttribute('aria-selected', String(active));
+    tab.tabIndex = active ? 0 : -1;
+  }
+  panel.hidden = true;
+  emptyState.hidden = false;
+  emptyArt.replaceChildren(platformMark(id, 30));
+  riskText.textContent = `Bulk actions are against the ${site.label} terms and too many too fast can get an account limited. Start with a small batch on Safe pace.`;
+  await loadProtected();
+  renderCatalog();
+  await renderAccount();
+}
+
+platformTabs.addEventListener('click', (event) => {
+  const tab = event.target.closest("[role='tab']");
+  if (!tab || tab.disabled || tab.dataset.platform === site.id) return;
+  void selectPlatform(tab.dataset.platform);
 });
 
 document.addEventListener('DOMContentLoaded', async () => {
-  document.getElementById('tool-empty-art').append(platformMark('instagram', 30));
   for (const preset of Object.values(PACE_PRESETS)) {
     const opt = document.createElement('option');
     opt.value = preset.id;
     opt.textContent = `${preset.label} pace (${preset.minMs / 1000}-${preset.maxMs / 1000}s)`;
     paceSelect.append(opt);
   }
-  await loadProtected();
-  renderCatalog();
-  await Promise.all([renderAccount(), renderHistory()]);
+  await selectPlatform('instagram');
+  await renderHistory();
 });
