@@ -835,6 +835,7 @@ async function renderTemplatesAndDrafts() {
       cmpPlatform.value = tpl.platform;
       cmpTitle.value = tpl.title;
       cmpBody.value = tpl.body;
+      setEditingDraft(null);
       updateComposerStats();
       showToast(`Loaded template "${tpl.title}".`);
     });
