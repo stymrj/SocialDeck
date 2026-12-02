@@ -223,6 +223,8 @@ function renderCatalog() {
       btn.type = 'button';
       btn.className = 'tool-item';
       btn.dataset.tool = tool.id;
+      btn.dataset.group = tool.group;
+      btn.dataset.initial = tool.title[0];
       if (state.tool?.id === tool.id) btn.setAttribute('aria-current', 'true');
       const name = document.createElement('strong');
       name.textContent = tool.title;

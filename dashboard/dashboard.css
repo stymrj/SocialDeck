@@ -883,3 +883,45 @@ body {
 .platform-card[data-platform='threads'] {
   background: linear-gradient(180deg, color-mix(in srgb, var(--ink) 9%, transparent), var(--surface) 60%);
 }
+
+/* Page banners: every view opens with a coloured header, each in its own hue. */
+.view-header {
+  position: relative;
+  align-items: center;
+  padding: 22px 24px;
+  overflow: hidden;
+  border-radius: var(--radius-lg);
+  background:
+    radial-gradient(340px 200px at 92% -30%, rgb(255 255 255 / 0.30), transparent 70%),
+    linear-gradient(120deg, var(--banner-from, #4f3ff0), var(--banner-to, #ff4f86));
+  color: #fff;
+  box-shadow: 0 16px 36px rgb(from var(--banner-from, #4f3ff0) r g b / 0.26);
+}
+
+.view-header h1,
+.view-header .view-desc {
+  color: #fff;
+}
+
+.view-header .view-desc {
+  opacity: 0.92;
+}
+
+.view-header .btn {
+  border-color: transparent;
+  background: #fff;
+  background-image: none;
+  color: #1c1740;
+  box-shadow: 0 6px 14px rgb(20 10 70 / 0.18);
+}
+
+[data-section='inspector'] .view-header { --banner-from: #0e8f8a; --banner-to: #3b7cf5; }
+[data-section='tools'] .view-header { --banner-from: #6a3ff0; --banner-to: #f0457f; }
+[data-section='library'] .view-header { --banner-from: #f08a24; --banner-to: #e8457a; }
+[data-section='composer'] .view-header { --banner-from: #2f6bf2; --banner-to: #8b3ff2; }
+[data-section='settings'] .view-header { --banner-from: #2c3350; --banner-to: #5b4bf5; }
+
+.view-header .status-pill {
+  background: #fff;
+  box-shadow: 0 4px 10px rgb(20 10 70 / 0.16);
+}

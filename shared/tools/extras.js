@@ -69,6 +69,7 @@ export function createZip() {
       const local = header(0x04034b50, 30);
       local.setUint16(4, 20, true);
       local.setUint16(6, 0x0800, true); // UTF-8 names
+      local.setUint16(12, 0x21, true); // 1980-01-01, the earliest valid date
       local.setUint32(14, crc, true);
       local.setUint32(18, bytes.length, true);
       local.setUint32(22, bytes.length, true);
@@ -87,6 +88,7 @@ export function createZip() {
         central.setUint16(4, 20, true);
         central.setUint16(6, 20, true);
         central.setUint16(8, 0x0800, true);
+        central.setUint16(14, 0x21, true);
         central.setUint32(16, entry.crc, true);
         central.setUint32(20, entry.size, true);
         central.setUint32(24, entry.size, true);
