@@ -10,6 +10,7 @@ import { MESSAGE_TYPES, STORAGE_KEYS } from './config.js';
 import { getSessionStatuses } from './session-service.js';
 import { collectVideoScriptText, extractPageSnapshot } from './page-inspector.js';
 import { extractFacebookVideos } from '../shared/tools/facebook-video.js';
+import { extractMetaVideos } from '../shared/tools/extras.js';
 
 export { normalizeSocialInput };
 
@@ -243,20 +244,20 @@ function tabUrlKey(url) {
 }
 
 /** Puts complete video files first and drops the stream placeholders they replace. */
-function mergeDirectVideos(snapshot, videos) {
+function mergeDirectVideos(snapshot, videos, postUrlOf = (id) => `https://www.facebook.com/watch/?v=${id}`) {
   if (videos.length === 0) return;
   const direct = videos.map((video) => ({
     id: video.id,
     kind: 'video',
     url: video.url,
     posterUrl: video.posterUrl,
-    alt: `Video (${video.quality})`,
+    alt: video.quality ? `Video (${video.quality})` : 'Video',
     width: 0,
     height: 0,
     isBlobStream: false,
     source: 'page-data',
     // Without an id there is no link to this video; the page URL would point at the whole feed.
-    postUrl: video.id ? `https://www.facebook.com/watch/?v=${video.id}` : '',
+    postUrl: video.id ? postUrlOf(video.id) : '',
   }));
   const posters = new Set(direct.map((item) => item.posterUrl).filter(Boolean));
   const items = snapshot.mediaItems ?? [];
@@ -317,6 +318,19 @@ async function scanTab(targetTab, message, deps) {
   const snapshot = results?.[0]?.result ?? null;
   if (!snapshot) {
     return { ok: false, code: 'SCAN_FAILED', error: 'Could not read content from this tab.', tabId: targetTab.id };
+  }
+
+  if (platform === 'instagram' || platform === 'threads') {
+    try {
+      const scripts = await scriptingApi.executeScript({
+        target: { tabId: targetTab.id },
+        func: deps.collectVideoScriptText ?? collectVideoScriptText,
+      });
+      const root = platform === 'instagram' ? 'https://www.instagram.com/p/' : 'https://www.threads.com/t/';
+      mergeDirectVideos(snapshot, extractMetaVideos(scripts?.[0]?.result ?? ''), (id) => `${root}${id}/`);
+    } catch {
+      // The scan result is still useful without direct video files.
+    }
   }
 
   if (platform === 'facebook') {

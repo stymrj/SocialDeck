@@ -295,3 +295,28 @@ test('scanning a Facebook video page replaces the stream placeholder with the MP
   );
   assert.deepEqual(kept.snapshot.mediaItems.map((m) => m.isBlobStream), [false, false, true]);
 });
+
+test('scanning an Instagram reel replaces the stream placeholder with the MP4 file', async () => {
+  const snap = {
+    platform: 'instagram',
+    title: 'Reel',
+    url: 'https://www.instagram.com/reel/AbCdE1/',
+    mediaItems: [{ kind: 'video', url: 'https://x.cdninstagram.com/cover.jpg', posterUrl: '', isBlobStream: true }],
+    postLinks: [],
+  };
+  const scriptText = '{"code":"AbCdE1","video_versions":[{"url":"https:\\/\\/x.cdninstagram.com\\/v\\/reel.mp4"}]}';
+  let call = 0;
+  const res = await handleInternalMessage(
+    { type: MESSAGE_TYPES.SCAN_TAB, tabId: 4 },
+    {},
+    {
+      tabsApi: { get: async () => ({ id: 4, url: snap.url }) },
+      scriptingApi: { executeScript: async () => [{ result: call++ === 0 ? snap : scriptText }] },
+      storageApi: { get: async () => ({}), set: async () => {} },
+    },
+  );
+  assert.equal(res.ok, true);
+  assert.deepEqual(res.snapshot.mediaItems.map((m) => [m.kind, m.url, m.isBlobStream, m.postUrl]), [
+    ['video', 'https://x.cdninstagram.com/v/reel.mp4', false, 'https://www.instagram.com/p/AbCdE1/'],
+  ]);
+});
