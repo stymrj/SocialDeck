@@ -112,6 +112,8 @@ export async function facebookPage(command) {
         item: {
           // Several entries can link to the same post (two comments on it), so the text is part of the id.
           id: `${link}|${text.slice(0, 160)}`,
+          // Protection follows the post itself, so it survives an edit to the text.
+          protectKey: link || undefined,
           url: link,
           title: text.slice(0, 140) || link,
           image: row.querySelector('img')?.src ?? '',

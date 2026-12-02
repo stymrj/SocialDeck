@@ -1,7 +1,7 @@
 import { STORAGE_KEYS } from '../background/config.js';
 import { downloadTextFile } from '../shared/storage-service.js';
 import { showToast } from '../shared/toast.js';
-import { filterItems, itemsToCsv, PLATFORM_TOOLS, TOOL_GROUPS } from '../shared/tools/catalog.js';
+import { filterItems, itemsToCsv, PLATFORM_TOOLS, protectKey, TOOL_GROUPS } from '../shared/tools/catalog.js';
 import { createInstagramClient } from '../shared/tools/instagram.js';
 import { createThreadsClient } from '../shared/tools/threads.js';
 import { createFacebookClient } from '../shared/tools/facebook.js';
@@ -253,7 +253,7 @@ function visibleItems() {
 
 /** Items that may be acted on: visible, not protected, not already done. */
 function selectableItems() {
-  return visibleItems().filter((item) => !state.protectedIds.has(item.id) && state.outcome.get(item.id) !== 'done');
+  return visibleItems().filter((item) => !state.protectedIds.has(protectKey(item)) && state.outcome.get(item.id) !== 'done');
 }
 
 function updateRunbar() {
@@ -273,7 +273,7 @@ function updateRunbar() {
 function renderRow(item) {
   const row = document.createElement('div');
   row.className = 'tool-row';
-  const isProtected = state.protectedIds.has(item.id);
+  const isProtected = state.protectedIds.has(protectKey(item));
   const outcome = state.outcome.get(item.id);
   if (isProtected) row.dataset.protected = 'true';
   if (outcome) row.dataset.outcome = outcome;
@@ -329,10 +329,10 @@ function renderRow(item) {
   });
   protect.disabled = Boolean(state.running);
   protect.addEventListener('click', async () => {
-    if (state.protectedIds.has(item.id)) {
-      state.protectedIds.delete(item.id);
+    if (state.protectedIds.has(protectKey(item))) {
+      state.protectedIds.delete(protectKey(item));
     } else {
-      state.protectedIds.add(item.id);
+      state.protectedIds.add(protectKey(item));
       state.selected.delete(item.id);
     }
     await saveProtected();
@@ -446,7 +446,7 @@ function askConfirm(tool, count, pace, dryRun) {
 async function startRun() {
   const tool = state.tool;
   if (!tool || state.running) return;
-  const targets = state.items.filter((item) => state.selected.has(item.id) && !state.protectedIds.has(item.id));
+  const targets = state.items.filter((item) => state.selected.has(item.id) && !state.protectedIds.has(protectKey(item)));
   if (targets.length === 0) return;
   const pace = PACE_PRESETS[paceSelect.value] ?? PACE_PRESETS.safe;
   const dryRun = dryToggle.checked;

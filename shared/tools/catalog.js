@@ -394,6 +394,9 @@ export const PLATFORM_TOOLS = Object.freeze({ instagram: INSTAGRAM_TOOLS, thread
 
 export const TOOL_GROUPS = Object.freeze(['Friends', 'Following', 'Followers', 'Groups', 'Posts', 'Activity', 'Lists']);
 
+/** The key an item is protected under: a stable one when its id can change. */
+export const protectKey = (item) => item.protectKey ?? item.id;
+
 /**
  * Filters loaded items by text and by the chips the tool view offers.
  * @param {object[]} items
@@ -402,7 +405,7 @@ export const TOOL_GROUPS = Object.freeze(['Friends', 'Following', 'Followers', '
 export function filterItems(items, { query = '', flag = 'all', from = 0, to = 0, protectedIds, hideProtected = false } = {}) {
   const needle = query.trim().toLowerCase();
   return items.filter((item) => {
-    if (hideProtected && protectedIds?.has(item.id)) return false;
+    if (hideProtected && protectedIds?.has(protectKey(item))) return false;
     if (needle && !`${item.title} ${item.subtitle}`.toLowerCase().includes(needle)) return false;
     if (flag === 'verified' && !item.flags?.verified) return false;
     if (flag === 'not-verified' && item.flags?.verified) return false;

@@ -165,6 +165,9 @@ test('filterItems and itemsToCsv', () => {
   assert.deepEqual(filterItems(list, { flag: 'public' }).map((i) => i.id), ['1']);
   assert.deepEqual(filterItems(list, { from: 200 }).map((i) => i.id), ['2']);
   assert.deepEqual(filterItems(list, { hideProtected: true, protectedIds: new Set(['1']) }).map((i) => i.id), ['2']);
+  // An item whose id can change is protected under its stable key.
+  const edited = [{ id: 'post|new text', protectKey: 'post', title: 'p', subtitle: '' }];
+  assert.deepEqual(filterItems(edited, { hideProtected: true, protectedIds: new Set(['post']) }), []);
   assert.ok(itemsToCsv(list).includes('"Be ""B"""'));
 });
 
