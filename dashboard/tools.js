@@ -370,8 +370,10 @@ async function loadList() {
         statusEl.textContent = `Loading from Instagram… ${count} so far`;
       },
     });
+    const current = await client.getSession();
+    // Checked after the last await: the user may have picked another tool meanwhile.
     if (state.tool !== tool) return;
-    if ((await client.getSession()).userId !== userId) throw new Error(ACCOUNT_CHANGED);
+    if (current.userId !== userId) throw new Error(ACCOUNT_CHANGED);
     state.items = items;
     state.loaded = true;
     if (controller.signal.aborted) showToast(`Loading stopped. ${items.length} loaded.`);
