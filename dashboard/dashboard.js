@@ -53,7 +53,7 @@ import {
 } from '../shared/ui.js';
 
 const PLATFORM_ORDER = ['instagram', 'facebook', 'threads'];
-const VIEWS = ['overview', 'inspector', 'library', 'composer', 'settings'];
+const VIEWS = ['overview', 'inspector', 'tools', 'library', 'composer', 'settings'];
 
 const navButtons = [...document.querySelectorAll('.nav-btn')];
 const viewSections = [...document.querySelectorAll('.view-section')];

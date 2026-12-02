@@ -1,0 +1,168 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { filterItems, INSTAGRAM_TOOLS, itemsToCsv } from '../shared/tools/catalog.js';
+import { createInstagramClient, differenceById, loadAll } from '../shared/tools/instagram.js';
+import { estimateDurationMs, FatalToolError, PACE_PRESETS, runBatch } from '../shared/tools/runner.js';
+
+const pace = { minMs: 100, maxMs: 300, breakEvery: 2, breakMs: 5000 };
+const items = [{ id: '1' }, { id: '2' }, { id: '3' }, { id: '4' }];
+
+test('runBatch runs every item with jittered delays and breaks', async () => {
+  const waits = [];
+  const performed = [];
+  const result = await runBatch({
+    items,
+    perform: async (item) => performed.push(item.id),
+    pace,
+    random: () => 0.5,
+    sleep: async (ms) => {
+      waits.push(ms);
+      return true;
+    },
+  });
+  assert.deepEqual(performed, ['1', '2', '3', '4']);
+  assert.deepEqual(waits, [200, 5000, 200]);
+  assert.deepEqual(result, { done: 4, failed: 0, total: 4, reason: 'completed', message: '' });
+});
+
+test('runBatch dry run never calls the action', async () => {
+  let calls = 0;
+  const result = await runBatch({ items, perform: async () => { calls += 1; }, pace, dryRun: true, sleep: async () => true });
+  assert.equal(calls, 0);
+  assert.equal(result.done, 4);
+});
+
+test('runBatch stops on abort, on fatal errors and after repeated failures', async () => {
+  const controller = new AbortController();
+  const stopped = await runBatch({
+    items,
+    perform: async () => {},
+    pace,
+    signal: controller.signal,
+    sleep: async () => {
+      controller.abort();
+      return false;
+    },
+  });
+  assert.equal(stopped.reason, 'stopped');
+  assert.equal(stopped.done, 1);
+
+  const fatal = await runBatch({
+    items,
+    perform: async (item) => {
+      if (item.id === '2') throw new FatalToolError('limited', 'rate-limited');
+    },
+    pace,
+    sleep: async () => true,
+  });
+  assert.equal(fatal.reason, 'fatal');
+  assert.equal(fatal.done, 1);
+  assert.equal(fatal.failed, 1);
+
+  let attempts = 0;
+  const failing = await runBatch({
+    items,
+    perform: async () => {
+      attempts += 1;
+      throw new Error('nope');
+    },
+    pace,
+    sleep: async () => true,
+  });
+  assert.equal(failing.reason, 'too-many-failures');
+  assert.equal(attempts, 3);
+});
+
+test('estimateDurationMs counts gaps and breaks', () => {
+  assert.equal(estimateDurationMs(1, pace), 0);
+  assert.equal(estimateDurationMs(5, pace), 4 * 200 + 2 * 5000);
+  assert.ok(PACE_PRESETS.safe.minMs > PACE_PRESETS.fast.maxMs);
+});
+
+function fakeClient(routes, cookies = { ds_user_id: '42', csrftoken: 'tok' }) {
+  const calls = [];
+  const client = createInstagramClient({
+    readCookie: async (name) => cookies[name] ?? null,
+    fetchImpl: async (url, init) => {
+      calls.push({ url, init });
+      const path = url.replace('https://www.instagram.com/api/v1/', '');
+      const route = routes[path] ?? routes['*'];
+      const { status = 200, body = { status: 'ok' } } = typeof route === 'function' ? route(init) : route;
+      return { ok: status >= 200 && status < 300, status, url, json: async () => body };
+    },
+  });
+  return { client, calls };
+}
+
+test('instagram client pages through following and sends session headers', async () => {
+  const { client, calls } = fakeClient({
+    'friendships/42/following/?count=100': {
+      body: { users: [{ pk: 1, username: 'a', full_name: 'A', is_verified: true }], next_max_id: 'n1', status: 'ok' },
+    },
+    'friendships/42/following/?count=100&max_id=n1': {
+      body: { users: [{ pk: 2, username: 'b', is_private: true }, { pk: 1, username: 'a' }], status: 'ok' },
+    },
+  });
+  const loaded = await loadAll(client.sources.following);
+  assert.deepEqual(loaded.map((u) => u.id), ['1', '2']);
+  assert.equal(loaded[0].flags.verified, true);
+  assert.equal(loaded[1].url, 'https://www.instagram.com/b/');
+  assert.equal(calls[0].init.headers['X-CSRFToken'], 'tok');
+  assert.equal(calls[0].init.credentials, 'include');
+});
+
+test('instagram actions post to the expected endpoints', async () => {
+  const { client, calls } = fakeClient({ '*': {} });
+  await client.actions.unfollow({ id: '7' });
+  await client.actions.restrict({ id: '7' });
+  await client.actions.deletePost({ id: '99' });
+  assert.deepEqual(calls.map((c) => [c.init.method, c.url.replace('https://www.instagram.com/api/v1/', '')]), [
+    ['POST', 'friendships/destroy/7/'],
+    ['POST', 'web/restrict_action/restrict/'],
+    ['POST', 'web/create/99/delete/'],
+  ]);
+  assert.equal(calls[1].init.body, 'target_user_id=7');
+});
+
+test('instagram client turns sign-out, rate limits and checkpoints into fatal errors', async () => {
+  const signedOut = fakeClient({ '*': {} }, {});
+  await assert.rejects(signedOut.client.sources.following(null), (e) => e.fatal && e.code === 'signed-out');
+
+  const expired = fakeClient({ '*': { status: 401, body: { message: 'Please wait a few minutes', require_login: true } } });
+  await assert.rejects(expired.client.actions.unfollow({ id: '1' }), (e) => e.code === 'signed-out');
+
+  const limited = fakeClient({ '*': { status: 400, body: { message: 'feedback_required', spam: true, status: 'fail' } } });
+  await assert.rejects(limited.client.actions.unfollow({ id: '1' }), (e) => e.code === 'rate-limited');
+
+  const checkpoint = fakeClient({ '*': { status: 400, body: { message: 'checkpoint_required', status: 'fail' } } });
+  await assert.rejects(checkpoint.client.actions.unfollow({ id: '1' }), (e) => e.code === 'checkpoint');
+
+  const plain = fakeClient({ '*': { status: 400, body: { message: 'Not allowed', status: 'fail' } } });
+  await assert.rejects(plain.client.actions.unfollow({ id: '1' }), (e) => !e.fatal && e.message === 'Not allowed');
+});
+
+test('catalogue tools reference real actions, and non-followers is following minus followers', async () => {
+  const { client } = fakeClient({
+    'friendships/42/following/?count=100': { body: { users: [{ pk: 1, username: 'a' }, { pk: 2, username: 'b' }] } },
+    'friendships/42/followers/?count=100': { body: { users: [{ pk: 2, username: 'b' }, { pk: 3, username: 'c' }] } },
+  });
+  for (const tool of INSTAGRAM_TOOLS) assert.equal(typeof client.actions[tool.action], 'function', tool.id);
+  const nonFollowers = await INSTAGRAM_TOOLS.find((t) => t.id === 'ig-unfollow-non-followers').load(client, {});
+  assert.deepEqual(nonFollowers.map((u) => u.title), ['a']);
+  const followBack = await INSTAGRAM_TOOLS.find((t) => t.id === 'ig-follow-back').load(client, {});
+  assert.deepEqual(followBack.map((u) => u.title), ['c']);
+  assert.deepEqual(differenceById([{ id: '1' }], []), [{ id: '1' }]);
+});
+
+test('filterItems and itemsToCsv', () => {
+  const list = [
+    { id: '1', title: 'alpha', subtitle: 'Al', flags: { verified: true }, timestamp: 100 },
+    { id: '2', title: 'beta', subtitle: 'Be "B"', flags: { private: true }, timestamp: 300 },
+  ];
+  assert.deepEqual(filterItems(list, { query: 'BE' }).map((i) => i.id), ['2']);
+  assert.deepEqual(filterItems(list, { flag: 'verified' }).map((i) => i.id), ['1']);
+  assert.deepEqual(filterItems(list, { flag: 'public' }).map((i) => i.id), ['1']);
+  assert.deepEqual(filterItems(list, { from: 200 }).map((i) => i.id), ['2']);
+  assert.deepEqual(filterItems(list, { hideProtected: true, protectedIds: new Set(['1']) }).map((i) => i.id), ['2']);
+  assert.ok(itemsToCsv(list).includes('"Be ""B"""'));
+});

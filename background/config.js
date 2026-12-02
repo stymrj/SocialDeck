@@ -13,6 +13,8 @@ export const STORAGE_KEYS = Object.freeze({
   LAST_SCAN: 'lastScanSnapshot',
   SCAN_HISTORY: 'scanHistory',
   PREFERENCES: 'preferences',
+  TOOL_PROTECTED: 'toolProtected',
+  TOOL_RUNS: 'toolRuns',
 });
 
 export const DEFAULT_PREFERENCES = Object.freeze({

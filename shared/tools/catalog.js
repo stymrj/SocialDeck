@@ -1,0 +1,202 @@
+import { differenceById, loadAll } from './instagram.js';
+
+/**
+ * Tool catalogue. A tool is "load a list, pick items, run one action on each".
+ * `load(client, options)` returns the items; `action` names the client action to run.
+ * `confirmed: false` means the request shape has not been checked against a signed-in
+ * account yet, and the UI labels the tool as untested.
+ */
+const all = (source) => (client, options) => loadAll(client.sources[source], options);
+
+export const INSTAGRAM_TOOLS = Object.freeze([
+  {
+    id: 'ig-unfollow',
+    group: 'Following',
+    title: 'Unfollow',
+    desc: 'See everyone you follow and unfollow in bulk.',
+    load: all('following'),
+    action: 'unfollow',
+    verb: 'Unfollow',
+    noun: 'account',
+  },
+  {
+    id: 'ig-unfollow-non-followers',
+    group: 'Following',
+    title: 'Unfollow non-followers',
+    desc: "Find accounts that don't follow you back and unfollow them.",
+    load: async (client, options) => {
+      const following = await loadAll(client.sources.following, options);
+      const followers = await loadAll(client.sources.followers, { ...options, onProgress: undefined });
+      return differenceById(following, followers);
+    },
+    action: 'unfollow',
+    verb: 'Unfollow',
+    noun: 'account',
+  },
+  {
+    id: 'ig-mute',
+    group: 'Following',
+    title: 'Mute',
+    desc: 'Mute posts and stories without unfollowing.',
+    load: all('following'),
+    action: 'mute',
+    verb: 'Mute',
+    noun: 'account',
+  },
+  {
+    id: 'ig-block-following',
+    group: 'Following',
+    title: 'Block following',
+    desc: 'Block accounts from your following list.',
+    load: all('following'),
+    action: 'block',
+    verb: 'Block',
+    noun: 'account',
+  },
+  {
+    id: 'ig-restrict-following',
+    group: 'Following',
+    title: 'Restrict following',
+    desc: 'Restrict accounts from your following list.',
+    load: all('following'),
+    action: 'restrict',
+    verb: 'Restrict',
+    noun: 'account',
+  },
+  {
+    id: 'ig-follow-back',
+    group: 'Followers',
+    title: 'Follow back',
+    desc: "Follow the accounts that follow you and you don't follow yet.",
+    load: async (client, options) => {
+      const followers = await loadAll(client.sources.followers, options);
+      const following = await loadAll(client.sources.following, { ...options, onProgress: undefined });
+      return differenceById(followers, following);
+    },
+    action: 'follow',
+    verb: 'Follow',
+    noun: 'account',
+  },
+  {
+    id: 'ig-remove-followers',
+    group: 'Followers',
+    title: 'Remove followers',
+    desc: 'Review your followers and remove any of them.',
+    load: all('followers'),
+    action: 'removeFollower',
+    verb: 'Remove',
+    noun: 'follower',
+  },
+  {
+    id: 'ig-block-followers',
+    group: 'Followers',
+    title: 'Block followers',
+    desc: 'Block accounts from your followers list.',
+    load: all('followers'),
+    action: 'block',
+    verb: 'Block',
+    noun: 'follower',
+  },
+  {
+    id: 'ig-restrict-followers',
+    group: 'Followers',
+    title: 'Restrict followers',
+    desc: 'Restrict accounts from your followers list.',
+    load: all('followers'),
+    action: 'restrict',
+    verb: 'Restrict',
+    noun: 'follower',
+  },
+  {
+    id: 'ig-hide-story',
+    group: 'Followers',
+    title: 'Hide story from followers',
+    desc: 'Hide your story from chosen followers.',
+    load: all('followers'),
+    action: 'hideStory',
+    verb: 'Hide story from',
+    noun: 'follower',
+  },
+  {
+    id: 'ig-make-close-friends',
+    group: 'Followers',
+    title: 'Make close friends',
+    desc: 'Add followers to your close friends list.',
+    load: all('followers'),
+    action: 'addCloseFriend',
+    verb: 'Add',
+    noun: 'close friend',
+  },
+  {
+    id: 'ig-delete-posts',
+    group: 'Posts',
+    title: 'Delete posts',
+    desc: 'See all your posts and delete them in bulk. Deleted posts cannot be restored here.',
+    load: all('posts'),
+    action: 'deletePost',
+    verb: 'Delete',
+    noun: 'post',
+  },
+  {
+    id: 'ig-remove-saved',
+    group: 'Posts',
+    title: 'Remove saved items',
+    desc: 'Review your saved posts and reels and remove them from Saved.',
+    load: all('saved'),
+    action: 'unsave',
+    verb: 'Unsave',
+    noun: 'saved item',
+  },
+  {
+    id: 'ig-unblock',
+    group: 'Lists',
+    title: 'Unblock',
+    desc: 'Review your blocked accounts and unblock them.',
+    load: all('blocked'),
+    action: 'unblock',
+    verb: 'Unblock',
+    noun: 'account',
+  },
+  {
+    id: 'ig-remove-close-friends',
+    group: 'Lists',
+    title: 'Remove close friends',
+    desc: 'See your close friends and remove any of them.',
+    load: all('closeFriends'),
+    action: 'removeCloseFriend',
+    verb: 'Remove',
+    noun: 'close friend',
+  },
+].map((tool) => Object.freeze({ platform: 'instagram', confirmed: false, ...tool })));
+
+export const TOOL_GROUPS = Object.freeze(['Following', 'Followers', 'Posts', 'Lists']);
+
+/**
+ * Filters loaded items by text and by the chips the tool view offers.
+ * @param {object[]} items
+ * @param {{ query?: string, flag?: string, from?: number, to?: number, protectedIds?: Set<string>, hideProtected?: boolean }} filter
+ */
+export function filterItems(items, { query = '', flag = 'all', from = 0, to = 0, protectedIds, hideProtected = false } = {}) {
+  const needle = query.trim().toLowerCase();
+  return items.filter((item) => {
+    if (hideProtected && protectedIds?.has(item.id)) return false;
+    if (needle && !`${item.title} ${item.subtitle}`.toLowerCase().includes(needle)) return false;
+    if (flag === 'verified' && !item.flags?.verified) return false;
+    if (flag === 'not-verified' && item.flags?.verified) return false;
+    if (flag === 'private' && !item.flags?.private) return false;
+    if (flag === 'public' && item.flags?.private) return false;
+    if (flag === 'video' && !item.flags?.video) return false;
+    if (flag === 'photo' && item.flags?.video) return false;
+    if (from && (item.timestamp ?? 0) < from) return false;
+    if (to && (item.timestamp ?? 0) > to) return false;
+    return true;
+  });
+}
+
+export function itemsToCsv(items) {
+  const rows = [['id', 'title', 'subtitle', 'url']];
+  for (const item of items) rows.push([item.id, item.title, item.subtitle, item.url]);
+  return rows
+    .map((cols) => cols.map((c) => `"${String(c ?? '').replace(/"/g, '""')}"`).join(','))
+    .join('\r\n');
+}

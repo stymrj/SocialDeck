@@ -6,6 +6,7 @@
   <title>Today &amp; Sessions | SocialDeck</title>
   <link rel="stylesheet" href="../shared/theme.css">
   <link rel="stylesheet" href="dashboard.css">
+  <link rel="stylesheet" href="tools.css">
 </head>
 <body class="ledger-grid">
   <a href="#main-content" class="skip-link visually-hidden">Skip to workspace content</a>
@@ -25,6 +26,10 @@
         <button type="button" class="nav-btn" data-view="inspector">
           <svg aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
           <span>Page Inspector</span>
+        </button>
+        <button type="button" class="nav-btn" data-view="tools">
+          <svg aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.7 2.7-2.3-2.3Z"/></svg>
+          <span>Account Tools</span>
         </button>
         <button type="button" class="nav-btn" data-view="library">
           <svg aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z"/></svg>
@@ -165,6 +170,103 @@
           </div>
 
           <div class="media-grid" id="inspector-grid"></div>
+        </section>
+
+        <!-- View: Account Tools -->
+        <section class="view-section" data-section="tools" hidden>
+          <header class="view-header">
+            <div>
+              <h1>Account Tools</h1>
+              <p class="view-desc">Clean up your own account in bulk. Load a list, pick what to act on, and SocialDeck works through it at a steady pace. Everything runs in this browser.</p>
+            </div>
+            <div class="header-actions" id="tools-account"></div>
+          </header>
+
+          <div class="tablist" role="tablist" aria-label="Platform" id="tools-platforms">
+            <button type="button" role="tab" id="tools-tab-instagram" aria-selected="true" tabindex="0">Instagram</button>
+            <button type="button" role="tab" id="tools-tab-threads" aria-selected="false" tabindex="-1" disabled title="Not built yet">Threads</button>
+            <button type="button" role="tab" id="tools-tab-facebook" aria-selected="false" tabindex="-1" disabled title="Not built yet">Facebook</button>
+          </div>
+
+          <div class="tools-layout">
+            <aside class="tool-catalog" aria-label="Tools">
+              <div id="tool-catalog"></div>
+              <section class="panel tool-history" aria-labelledby="tool-history-title">
+                <h2 id="tool-history-title">Recent runs</h2>
+                <div class="stack-list" id="tool-history"></div>
+              </section>
+            </aside>
+
+            <div class="tool-workspace">
+              <div class="empty-state" id="tool-empty">
+                <span class="empty-art" id="tool-empty-art"></span>
+                <h3>Pick a tool</h3>
+                <p>Nothing happens to your account until you load a list, select items and confirm.</p>
+              </div>
+
+              <section class="panel tool-panel" id="tool-panel" aria-labelledby="tool-title" hidden>
+                <div class="tool-head">
+                  <div>
+                    <div class="tool-title-row">
+                      <h2 id="tool-title"></h2>
+                      <span class="status-pill" data-tone="warn" id="tool-untested" title="Built from Instagram's web requests but not yet checked against a signed-in account">Untested</span>
+                    </div>
+                    <p class="muted-text" id="tool-desc"></p>
+                  </div>
+                  <div class="header-actions">
+                    <button type="button" class="btn btn-sm" id="tool-export-btn" disabled>Export CSV</button>
+                    <button type="button" class="btn btn-primary" id="tool-load-btn">Load list</button>
+                  </div>
+                </div>
+
+                <p class="risk-note">Bulk actions are against Instagram's terms and too many too fast can get an account limited. Start with a small batch on Safe pace.</p>
+
+                <div class="tool-filters">
+                  <div class="field toolbar-grow">
+                    <label for="tool-search">Search</label>
+                    <input type="search" id="tool-search" class="input" placeholder="Filter by name or text…">
+                  </div>
+                  <div class="field">
+                    <label for="tool-flag">Show</label>
+                    <select id="tool-flag" class="select"></select>
+                  </div>
+                  <label class="switch" title="Protected items are never selected or acted on">
+                    <input type="checkbox" id="tool-hide-protected">
+                    <span>Hide protected</span>
+                  </label>
+                </div>
+
+                <div class="tool-progress" id="tool-progress" hidden>
+                  <div class="tool-progress-head">
+                    <p class="tnum" id="tool-progress-text"></p>
+                    <button type="button" class="btn btn-sm" id="tool-stop-btn">Stop</button>
+                  </div>
+                  <progress id="tool-progress-bar" max="1" value="0"></progress>
+                  <ul class="tool-log" id="tool-log" aria-label="Run log"></ul>
+                </div>
+                <p class="tool-status tnum" id="tool-status" role="status">Press Load list to fetch your data from Instagram.</p>
+                <div class="tool-list" id="tool-list"></div>
+                <button type="button" class="btn btn-ghost btn-block" id="tool-more" hidden>Show more</button>
+
+                <div class="tool-runbar">
+                  <label class="tool-select-all">
+                    <input type="checkbox" id="tool-select-all">
+                    <span class="tnum" id="tool-selected-text">0 selected</span>
+                  </label>
+                  <div class="field">
+                    <label for="tool-pace" class="visually-hidden">Pace</label>
+                    <select id="tool-pace" class="select"></select>
+                  </div>
+                  <label class="switch" title="Walk through the list without changing anything on your account">
+                    <input type="checkbox" id="tool-dry">
+                    <span>Dry run</span>
+                  </label>
+                  <button type="button" class="btn btn-danger" id="tool-run-btn" disabled>Run</button>
+                </div>
+
+              </section>
+            </div>
+          </div>
         </section>
 
         <!-- View 3: Saved Library -->
@@ -317,6 +419,7 @@
   <nav class="mobile-nav" aria-label="Quick sections">
     <button type="button" class="nav-btn" data-view="overview" aria-current="page">Today</button>
     <button type="button" class="nav-btn" data-view="inspector">Inspector</button>
+    <button type="button" class="nav-btn" data-view="tools">Tools</button>
     <button type="button" class="nav-btn" data-view="library">Library</button>
     <button type="button" class="nav-btn" data-view="composer">Composer</button>
     <button type="button" class="nav-btn" data-view="settings">Diagnostics</button>
@@ -384,6 +487,18 @@
     </form>
   </dialog>
 
+  <dialog id="tool-confirm" aria-labelledby="tool-confirm-title">
+    <form method="dialog">
+      <h1 id="tool-confirm-title">Confirm</h1>
+      <p id="tool-confirm-text"></p>
+      <div class="dialog-actions">
+        <button type="submit" value="cancel" class="btn" autofocus>Cancel</button>
+        <button type="submit" value="confirm" class="btn btn-danger" id="tool-confirm-btn">Run</button>
+      </div>
+    </form>
+  </dialog>
+
   <script type="module" src="dashboard.js"></script>
+  <script type="module" src="tools.js"></script>
 </body>
 </html>
