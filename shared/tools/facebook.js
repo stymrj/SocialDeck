@@ -22,8 +22,10 @@ export async function facebookPage(command) {
     return { ok: false, fatal: 'signed-out' };
   }
   if (/^\/checkpoint/.test(location.pathname)) return { ok: false, fatal: 'checkpoint' };
-  const limited = () => /temporarily blocked|can.t use this feature right now|going too fast|misusing this feature/i
-    .test(document.body.innerText ?? '');
+  // Only Facebook's own notices count; the same words inside a post or comment do not.
+  const limited = () => [...document.querySelectorAll('[role="dialog"], [role="alert"]')]
+    .some((notice) => /temporarily blocked|can.t use this feature right now|going too fast|misusing this feature/i
+      .test(notice.innerText ?? ''));
 
   const RESERVED = new Set(['ads', 'bookmarks', 'business', 'events', 'friends', 'fundraisers', 'games', 'gaming',
     'groups', 'hashtag', 'help', 'home.php', 'l.php', 'login', 'marketplace', 'me', 'memories', 'messages',
