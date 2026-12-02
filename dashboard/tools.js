@@ -87,9 +87,12 @@ async function loadProtected() {
 }
 
 async function saveProtected() {
+  // Captured before the first await: the platform can change while storage is read.
+  const platformId = site.id;
+  const ids = [...state.protectedIds];
   const data = await chrome.storage.local.get(STORAGE_KEYS.TOOL_PROTECTED);
   await chrome.storage.local.set({
-    [STORAGE_KEYS.TOOL_PROTECTED]: { ...(data[STORAGE_KEYS.TOOL_PROTECTED] ?? {}), [site.id]: [...state.protectedIds] },
+    [STORAGE_KEYS.TOOL_PROTECTED]: { ...(data[STORAGE_KEYS.TOOL_PROTECTED] ?? {}), [platformId]: ids },
   });
 }
 
