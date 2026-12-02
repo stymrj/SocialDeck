@@ -1,0 +1,357 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="light">
+  <title>Today &amp; Sessions | SocialDeck</title>
+  <link rel="stylesheet" href="../shared/theme.css">
+  <link rel="stylesheet" href="dashboard.css">
+</head>
+<body class="ledger-grid">
+  <a href="#main-content" class="skip-link visually-hidden">Skip to workspace content</a>
+
+  <div class="app-shell">
+    <aside class="sidebar" aria-label="Workspace sidebar">
+      <div class="sidebar-brand">
+        <img src="../icons/icon-48.png" alt="" width="32" height="32">
+        <span class="brand-name">SocialDeck</span>
+      </div>
+
+      <nav aria-label="Workspace sections" class="sidebar-nav">
+        <button type="button" class="nav-btn" data-view="overview" aria-current="page">
+          <svg aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
+          <span>Today &amp; Sessions</span>
+        </button>
+        <button type="button" class="nav-btn" data-view="inspector">
+          <svg aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+          <span>Page Inspector</span>
+        </button>
+        <button type="button" class="nav-btn" data-view="library">
+          <svg aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z"/></svg>
+          <span>Saved Library</span>
+        </button>
+        <button type="button" class="nav-btn" data-view="composer">
+          <svg aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
+          <span>Post Composer</span>
+        </button>
+        <button type="button" class="nav-btn" data-view="settings">
+          <svg aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20v-6"/><path d="M6 20V10"/><path d="M18 20V4"/></svg>
+          <span>Diagnostics</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <p class="privacy-note tnum" id="dash-version">v1.0.0 · Local only</p>
+      </div>
+    </aside>
+
+    <div class="shell-column">
+      <header class="topbar" aria-label="Workspace bar">
+        <div class="topbar-status" id="topbar-live-status">
+          <span class="status-pill tnum" data-tone="muted">Checking sessions…</span>
+        </div>
+        <div class="topbar-controls">
+          <button type="button" class="btn btn-ghost btn-sm" id="overview-refresh-btn">Refresh</button>
+          <button type="button" class="btn btn-primary btn-sm" id="topbar-scan-btn">Scan Active Tab</button>
+        </div>
+      </header>
+
+      <main id="main-content" class="workspace-main" tabindex="-1">
+        <!-- View 1: Today & Sessions -->
+        <section class="view-section" data-section="overview">
+          <header class="view-header">
+            <div>
+              <h1>Today &amp; Sessions</h1>
+              <p class="view-desc">Browser session status across Facebook, Instagram, and Threads with today’s local activity.</p>
+            </div>
+          </header>
+
+          <section aria-labelledby="day-strip-heading" class="panel">
+            <div class="panel-head">
+              <h2 id="day-strip-heading">Day Strip</h2>
+              <span class="eyebrow tnum" id="strip-date-label">Today</span>
+            </div>
+            <div id="overview-day-strip"></div>
+          </section>
+
+          <section aria-labelledby="session-cards-title" class="block-section">
+            <h2 id="session-cards-title" class="eyebrow">Connected Accounts</h2>
+            <div class="platform-grid" id="overview-sessions"></div>
+          </section>
+
+          <div class="overview-lower-grid">
+            <section aria-labelledby="open-tabs-title" class="panel">
+              <div class="panel-head">
+                <h2 id="open-tabs-title">Open Social Tabs</h2>
+                <span class="status-pill tnum" data-tone="info" id="open-tabs-count">0 tabs</span>
+              </div>
+              <div class="table-wrap" tabindex="0" role="region" aria-labelledby="open-tabs-title" id="open-tabs-container"></div>
+            </section>
+
+            <section aria-labelledby="summary-title" class="panel">
+              <div class="panel-head">
+                <h2 id="summary-title">Workspace</h2>
+              </div>
+              <dl class="summary-list" id="overview-summary"></dl>
+            </section>
+          </div>
+        </section>
+
+        <!-- View 2: Page & Media Inspector -->
+        <section class="view-section" data-section="inspector" hidden>
+          <header class="view-header">
+            <div>
+              <h1>Page Inspector</h1>
+              <p class="view-desc">Scan an open Facebook, Instagram, or Threads tab on demand to collect images, videos, and post links.</p>
+            </div>
+            <div class="header-actions">
+              <button type="button" class="btn btn-sm" id="export-scan-json-btn" disabled>Export JSON</button>
+              <button type="button" class="btn btn-sm" id="export-scan-csv-btn" disabled>Export CSV</button>
+            </div>
+          </header>
+
+          <form id="scan-controls-form" class="toolbar-panel">
+            <div class="field toolbar-grow">
+              <label for="inspector-tab-select">Open Social Tab</label>
+              <select id="inspector-tab-select" class="select"></select>
+            </div>
+            <div class="toolbar-buttons">
+              <button type="button" class="btn" id="refresh-tab-list-btn">Reload</button>
+              <button type="submit" class="btn btn-primary" id="run-scan-btn">Scan Tab</button>
+            </div>
+          </form>
+
+          <div class="filter-bar" id="inspector-filters">
+            <div class="tablist" role="tablist" aria-label="Filter scanned items">
+              <button type="button" role="tab" id="flt-all" data-filter="all" aria-selected="true" tabindex="0">All</button>
+              <button type="button" role="tab" id="flt-image" data-filter="image" aria-selected="false" tabindex="-1">Images</button>
+              <button type="button" role="tab" id="flt-video" data-filter="video" aria-selected="false" tabindex="-1">Videos</button>
+              <button type="button" role="tab" id="flt-post" data-filter="post" aria-selected="false" tabindex="-1">Post Links</button>
+            </div>
+            <p class="scan-status-text tnum" id="inspector-status-text">No tab scanned yet.</p>
+          </div>
+
+          <div class="cards-grid" id="inspector-grid"></div>
+        </section>
+
+        <!-- View 3: Saved Library -->
+        <section class="view-section" data-section="library" hidden>
+          <header class="view-header">
+            <div>
+              <h1>Saved Library</h1>
+              <p class="view-desc">Bookmarks, post references, and media saved locally in your browser.</p>
+            </div>
+            <div class="header-actions">
+              <button type="button" class="btn btn-primary btn-sm" id="open-add-bookmark-btn">Add Item</button>
+              <button type="button" class="btn btn-sm" id="export-library-btn">Export JSON</button>
+              <label class="btn btn-sm" for="import-library-input">Import JSON</label>
+              <input type="file" id="import-library-input" accept="application/json" class="visually-hidden">
+            </div>
+          </header>
+
+          <search class="toolbar-panel">
+            <div class="field toolbar-grow">
+              <label for="library-search">Search Library</label>
+              <input type="search" id="library-search" class="input" placeholder="Search by title, URL, or note…">
+            </div>
+            <div class="field">
+              <label for="library-platform-filter">Platform</label>
+              <select id="library-platform-filter" class="select">
+                <option value="all">All Platforms</option>
+                <option value="facebook">Facebook</option>
+                <option value="instagram">Instagram</option>
+                <option value="threads">Threads</option>
+              </select>
+            </div>
+          </search>
+
+          <div class="cards-grid" id="library-grid"></div>
+        </section>
+
+        <!-- View 4: Post & Thread Composer -->
+        <section class="view-section" data-section="composer" hidden>
+          <header class="view-header">
+            <div>
+              <h1>Post Composer</h1>
+              <p class="view-desc">Draft captions with character limits, hashtag counters, and automatic numbered Threads splits.</p>
+            </div>
+          </header>
+
+          <div class="composer-layout">
+            <form id="composer-form" class="panel">
+              <div class="composer-row">
+                <div class="field">
+                  <label for="cmp-platform">Platform</label>
+                  <select id="cmp-platform" class="select">
+                    <option value="threads">Threads (500 chars / post)</option>
+                    <option value="instagram">Instagram (2,200 chars)</option>
+                    <option value="facebook">Facebook (63,206 chars)</option>
+                  </select>
+                </div>
+                <div class="field toolbar-grow">
+                  <label for="cmp-title">Draft Title</label>
+                  <input type="text" id="cmp-title" class="input" placeholder="Campaign or post name">
+                </div>
+              </div>
+
+              <div class="field">
+                <label for="cmp-body">Post Content</label>
+                <textarea id="cmp-body" class="textarea composer-textarea" placeholder="Write your post, thread, or caption…"></textarea>
+              </div>
+
+              <div class="composer-stats">
+                <span id="cmp-char-stat" class="status-pill tnum" data-tone="muted">0 / 500 chars</span>
+                <span id="cmp-tag-stat" class="status-pill tnum" data-tone="info">0 hashtags</span>
+                <span id="cmp-split-stat" class="status-pill tnum" data-tone="muted">0 thread parts</span>
+              </div>
+
+              <footer class="composer-actions">
+                <button type="submit" class="btn btn-primary">Save Draft</button>
+                <button type="button" class="btn" id="cmp-save-template-btn">Save Template</button>
+                <button type="button" class="btn" id="cmp-copy-all-btn">Copy Text</button>
+                <button type="button" class="btn btn-ghost" id="cmp-clear-btn">Clear</button>
+              </footer>
+            </form>
+
+            <aside class="composer-side">
+              <section class="panel" aria-labelledby="thread-preview-title">
+                <h2 id="thread-preview-title">Thread Split Preview</h2>
+                <div id="thread-preview-list" class="stack-list"></div>
+              </section>
+
+              <section class="panel" aria-labelledby="templates-title">
+                <h2 id="templates-title">Templates</h2>
+                <div id="templates-list" class="stack-list"></div>
+              </section>
+
+              <section class="panel" aria-labelledby="saved-drafts-title">
+                <h2 id="saved-drafts-title">Saved Drafts</h2>
+                <div id="drafts-list" class="stack-list"></div>
+              </section>
+            </aside>
+          </div>
+        </section>
+
+        <!-- View 5: Diagnostics & Data -->
+        <section class="view-section" data-section="settings" hidden>
+          <header class="view-header">
+            <div>
+              <h1>Diagnostics &amp; Data</h1>
+              <p class="view-desc">Inspect Meta/CDN response headers locally, test chunked streaming, and export or clear local storage.</p>
+            </div>
+          </header>
+
+          <div class="settings-grid">
+            <section class="panel" aria-labelledby="stream-diag-title">
+              <h2 id="stream-diag-title">Header &amp; Stream Inspector</h2>
+              <p class="muted-text">Runs directly against allowed HTTPS endpoints on Facebook, Instagram, Threads, <code>fbcdn.net</code>, or <code>cdninstagram.com</code>.</p>
+              <form id="diag-form" class="diag-form">
+                <div class="field">
+                  <label for="diag-url">Target HTTPS URL</label>
+                  <input type="url" id="diag-url" class="input" placeholder="https://www.instagram.com/" required>
+                </div>
+                <div class="diag-actions">
+                  <button type="submit" class="btn btn-primary">Inspect Headers</button>
+                  <button type="button" class="btn" id="diag-stream-btn">Run Chunked Stream</button>
+                </div>
+              </form>
+              <pre id="diag-output" class="diag-output mono" role="region" aria-label="Diagnostic results" tabindex="0">No diagnostic run yet.</pre>
+            </section>
+
+            <section class="panel" aria-labelledby="privacy-controls-title">
+              <h2 id="privacy-controls-title">Local Storage &amp; Rules</h2>
+              <div class="rule-row">
+                <span>Network Header Rules</span>
+                <span class="status-pill" data-tone="ok" id="rules-badge">✓ Active</span>
+              </div>
+              <ul class="plain-list">
+                <li>Zero external servers, analytics, or remote scripts.</li>
+                <li>Session checks inspect cookie presence and masked numeric IDs only; secret session tokens are never displayed or exported.</li>
+                <li>All bookmarks, drafts, and templates stay strictly on this device.</li>
+              </ul>
+              <div class="composer-actions">
+                <button type="button" class="btn" id="export-all-data-btn">Export Backup (JSON)</button>
+                <button type="button" class="btn btn-danger" id="open-clear-data-btn">Clear Local Data</button>
+              </div>
+            </section>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <!-- Compact Bottom Nav for Narrow Windows -->
+  <nav class="mobile-nav" aria-label="Quick sections">
+    <button type="button" class="nav-btn" data-view="overview" aria-current="page">Today</button>
+    <button type="button" class="nav-btn" data-view="inspector">Inspector</button>
+    <button type="button" class="nav-btn" data-view="library">Library</button>
+    <button type="button" class="nav-btn" data-view="composer">Composer</button>
+    <button type="button" class="nav-btn" data-view="settings">Diagnostics</button>
+  </nav>
+
+  <!-- Slide-Over Detail Sheet -->
+  <dialog id="detail-sheet" class="sheet" aria-labelledby="detail-sheet-title">
+    <div class="sheet-head">
+      <div>
+        <p class="eyebrow" id="detail-sheet-eyebrow">Item Detail</p>
+        <h1 id="detail-sheet-title">Details</h1>
+      </div>
+      <button type="button" class="btn btn-sm" id="detail-sheet-close" autofocus>Close</button>
+    </div>
+    <div class="sheet-body" id="detail-sheet-body"></div>
+    <div class="sheet-footer" id="detail-sheet-footer"></div>
+  </dialog>
+
+  <!-- Add Bookmark Slide-Over Sheet -->
+  <dialog id="add-bookmark-dialog" class="sheet" aria-labelledby="add-bookmark-title">
+    <div class="sheet-head">
+      <div>
+        <p class="eyebrow">Saved Library</p>
+        <h1 id="add-bookmark-title">Add Item</h1>
+      </div>
+      <button type="button" class="btn btn-sm" id="bm-close-btn">Close</button>
+    </div>
+    <form method="dialog" id="add-bookmark-form" class="sheet-body">
+      <div class="field">
+        <label for="bm-platform">Platform</label>
+        <select id="bm-platform" class="select">
+          <option value="instagram">Instagram</option>
+          <option value="threads">Threads</option>
+          <option value="facebook">Facebook</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="bm-title">Title</label>
+        <input type="text" id="bm-title" class="input" required placeholder="Descriptive title">
+      </div>
+      <div class="field">
+        <label for="bm-url">URL</label>
+        <input type="url" id="bm-url" class="input" required placeholder="https://www.instagram.com/p/...">
+      </div>
+      <div class="field">
+        <label for="bm-notes">Notes (optional)</label>
+        <textarea id="bm-notes" class="textarea" placeholder="Why you saved this post or asset"></textarea>
+      </div>
+      <div class="dialog-actions">
+        <button type="submit" value="cancel" class="btn" formnovalidate>Cancel</button>
+        <button type="submit" value="confirm" class="btn btn-primary">Save Item</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Clear All Data Confirmation Modal -->
+  <dialog id="clear-data-dialog" aria-labelledby="clear-data-title" closedby="any">
+    <form method="dialog">
+      <h1 id="clear-data-title">Clear All Local Data?</h1>
+      <p>This permanently deletes all saved library items, drafts, custom templates, and scan history from local extension storage.</p>
+      <div class="dialog-actions">
+        <button type="submit" value="cancel" class="btn">Cancel</button>
+        <button type="submit" value="confirm" class="btn btn-danger">Delete Everything</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script type="module" src="dashboard.js"></script>
+</body>
+</html>

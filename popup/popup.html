@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="light">
+  <title>SocialDeck</title>
+  <link rel="stylesheet" href="../shared/theme.css">
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body class="ledger-grid">
+  <header class="popup-header">
+    <div class="brand-lockup">
+      <img src="../icons/icon-32.png" alt="" width="28" height="28">
+      <h1>SocialDeck</h1>
+    </div>
+    <span class="version-text tnum" id="version-badge">v1.0.0</span>
+  </header>
+
+  <main class="popup-main">
+    <section aria-labelledby="sessions-heading" class="panel">
+      <div class="panel-head">
+        <h2 id="sessions-heading">Sessions</h2>
+        <button type="button" class="btn btn-ghost btn-sm" id="refresh-btn">Refresh</button>
+      </div>
+      <ul class="session-list" id="session-list">
+        <li class="session-row">Checking cookies…</li>
+      </ul>
+    </section>
+
+    <section aria-labelledby="active-tab-heading" class="panel">
+      <div class="panel-head">
+        <h2 id="active-tab-heading">Active Tab</h2>
+        <span class="status-pill" data-tone="muted" id="active-tab-pill">○ Standby</span>
+      </div>
+      <p class="active-tab-title" id="active-tab-info">Checking current tab…</p>
+      <div class="active-tab-actions">
+        <button type="button" class="btn btn-sm btn-primary" id="scan-tab-btn" disabled>Scan &amp; Open Panel</button>
+      </div>
+    </section>
+  </main>
+
+  <footer class="popup-footer">
+    <button type="button" class="btn btn-primary" id="open-sidepanel-btn">Side Panel</button>
+    <button type="button" class="btn" id="open-dashboard-btn">Dashboard</button>
+  </footer>
+
+  <script type="module" src="popup.js"></script>
+</body>
+</html>

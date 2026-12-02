@@ -1,0 +1,64 @@
+{
+  "manifest_version": 3,
+  "name": "SocialDeck — Social Workspace",
+  "short_name": "SocialDeck",
+  "version": "1.0.0",
+  "minimum_chrome_version": "116",
+  "description": "Inspect social sessions, organize saved posts and media, and draft threads locally for Facebook, Instagram, and Threads.",
+  "icons": {
+    "16": "icons/icon-16.png",
+    "32": "icons/icon-32.png",
+    "48": "icons/icon-48.png",
+    "128": "icons/icon-128.png"
+  },
+  "action": {
+    "default_popup": "popup/popup.html",
+    "default_title": "SocialDeck",
+    "default_icon": {
+      "16": "icons/icon-16.png",
+      "32": "icons/icon-32.png",
+      "48": "icons/icon-48.png",
+      "128": "icons/icon-128.png"
+    }
+  },
+  "side_panel": {
+    "default_path": "sidepanel/sidepanel.html"
+  },
+  "background": {
+    "service_worker": "background/service-worker.js",
+    "type": "module"
+  },
+  "declarative_net_request": {
+    "rule_resources": [
+      {
+        "id": "social_headers",
+        "enabled": true,
+        "path": "rules/headers.json"
+      }
+    ]
+  },
+  "permissions": [
+    "cookies",
+    "declarativeNetRequest",
+    "downloads",
+    "scripting",
+    "sidePanel",
+    "storage",
+    "tabs"
+  ],
+  "host_permissions": [
+    "https://*.facebook.com/*",
+    "https://*.instagram.com/*",
+    "https://*.threads.com/*",
+    "https://*.fbcdn.net/*",
+    "https://*.cdninstagram.com/*"
+  ],
+  "commands": {
+    "open-side-panel": {
+      "suggested_key": {
+        "default": "Alt+Shift+S"
+      },
+      "description": "Open the SocialDeck companion side panel"
+    }
+  }
+}

@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="light">
+  <title>SocialDeck Companion</title>
+  <link rel="stylesheet" href="../shared/theme.css">
+  <link rel="stylesheet" href="sidepanel.css">
+</head>
+<body class="ledger-grid">
+  <header class="sp-header">
+    <div class="sp-brand">
+      <img src="../icons/icon-32.png" alt="" width="24" height="24">
+      <h1>SocialDeck</h1>
+    </div>
+    <button type="button" class="btn btn-sm" id="open-workspace-btn">Dashboard ↗</button>
+  </header>
+
+  <section aria-labelledby="sp-tab-heading" class="panel sp-tab-banner">
+    <div class="sp-tab-meta">
+      <h2 id="sp-tab-heading" class="visually-hidden">Current Browser Tab</h2>
+      <span class="status-pill" data-tone="muted" id="sp-platform-badge">○ Standby</span>
+      <p id="sp-tab-title" class="sp-tab-title">Checking active tab…</p>
+    </div>
+    <div id="sp-day-strip"></div>
+    <button type="button" class="btn btn-primary btn-sm" id="sp-scan-btn">Scan Page</button>
+  </section>
+
+  <main class="sp-main" id="sp-tabs-root">
+    <div class="tablist" role="tablist" aria-label="Companion tools">
+      <button type="button" role="tab" id="tab-scan" aria-selected="true" tabindex="0">Page Scan</button>
+      <button type="button" role="tab" id="tab-draft" aria-selected="false" tabindex="-1">Quick Draft</button>
+    </div>
+
+    <div role="tabpanel" aria-labelledby="tab-scan" class="sp-panel">
+      <div class="panel-body" id="scan-panel-body">
+        <p class="empty-note" id="scan-empty-note">
+          Open a Facebook, Instagram, or Threads tab and click <strong>Scan Page</strong> to collect visible media and post links.
+        </p>
+        <p class="scan-summary tnum" id="scan-summary" hidden></p>
+        <div class="scan-list" id="scan-results"></div>
+      </div>
+    </div>
+
+    <div role="tabpanel" aria-labelledby="tab-draft" class="sp-panel" hidden="until-found">
+      <div class="panel-body">
+        <form id="sp-draft-form" class="panel draft-form">
+          <div class="field">
+            <label for="sp-draft-platform">Platform</label>
+            <select id="sp-draft-platform" class="select">
+              <option value="threads">Threads (500 chars)</option>
+              <option value="instagram">Instagram (2,200 chars)</option>
+              <option value="facebook">Facebook (63,206 chars)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="sp-draft-title">Draft Title</label>
+            <input type="text" id="sp-draft-title" class="input" placeholder="Short label for this draft">
+          </div>
+          <div class="field">
+            <label for="sp-draft-body">Caption / Post Text</label>
+            <textarea id="sp-draft-body" class="textarea" placeholder="Write your post or thread here…"></textarea>
+          </div>
+          <p class="meter-line tnum" id="sp-meter-line">0 / 500 chars · 0 hashtags</p>
+          <div class="draft-actions">
+            <button type="submit" class="btn btn-primary btn-sm">Save Draft</button>
+            <button type="button" class="btn btn-sm" id="sp-copy-btn">Copy Text</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </main>
+
+  <script type="module" src="sidepanel.js"></script>
+</body>
+</html>

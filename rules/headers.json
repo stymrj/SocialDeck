@@ -1,0 +1,108 @@
+[
+  {
+    "id": 1,
+    "priority": 1,
+    "action": {
+      "type": "modifyHeaders",
+      "requestHeaders": [
+        {
+          "header": "Origin",
+          "operation": "set",
+          "value": "https://www.facebook.com"
+        },
+        {
+          "header": "Referer",
+          "operation": "set",
+          "value": "https://www.facebook.com"
+        }
+      ]
+    },
+    "condition": {
+      "regexFilter": "^https://(m|www)\\.facebook\\.com/api/graphql/.*$"
+    }
+  },
+  {
+    "id": 2,
+    "priority": 1,
+    "action": {
+      "type": "modifyHeaders",
+      "requestHeaders": [
+        {
+          "header": "Origin",
+          "operation": "set",
+          "value": "https://www.facebook.com"
+        },
+        {
+          "header": "Referer",
+          "operation": "set",
+          "value": "https://www.facebook.com"
+        }
+      ]
+    },
+    "condition": {
+      "regexFilter": "^https://(m|www)\\.facebook\\.com/api/graphqlbatch/.*$"
+    }
+  },
+  {
+    "id": 3,
+    "priority": 1,
+    "action": {
+      "type": "modifyHeaders",
+      "requestHeaders": [
+        {
+          "header": "Origin",
+          "operation": "set",
+          "value": "https://www.instagram.com"
+        },
+        {
+          "header": "Referer",
+          "operation": "set",
+          "value": "https://www.instagram.com"
+        }
+      ]
+    },
+    "condition": {
+      "regexFilter": "^https://(www|i)\\.instagram\\.com/(api|async|graphql)/.*$"
+    }
+  },
+  {
+    "id": 4,
+    "priority": 1,
+    "action": {
+      "type": "modifyHeaders",
+      "responseHeaders": [
+        {
+          "header": "Cross-Origin-Resource-Policy",
+          "operation": "set",
+          "value": "cross-origin"
+        }
+      ]
+    },
+    "condition": {
+      "requestDomains": ["fbcdn.net", "cdninstagram.com"],
+      "resourceTypes": ["image", "media"]
+    }
+  },
+  {
+    "id": 5,
+    "priority": 1,
+    "action": {
+      "type": "modifyHeaders",
+      "requestHeaders": [
+        {
+          "header": "Origin",
+          "operation": "set",
+          "value": "https://www.threads.com"
+        },
+        {
+          "header": "Referer",
+          "operation": "set",
+          "value": "https://www.threads.com"
+        }
+      ]
+    },
+    "condition": {
+      "regexFilter": "^https://(www|i)\\.threads\\.com/(api|async|graphql)/.*$"
+    }
+  }
+]

@@ -1,0 +1,109 @@
+body {
+  min-block-size: 100dvb;
+  padding: 0.75rem;
+  display: grid;
+  grid-template-rows: auto auto 1fr;
+  gap: 0.75rem;
+}
+
+.sp-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding-block-end: 0.5rem;
+  border-block-end: 1px solid var(--line);
+}
+
+.sp-brand {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.sp-brand h1 {
+  margin: 0;
+  font-size: 0.95rem;
+  font-weight: 800;
+  line-height: 1.15;
+}
+
+.sp-tab-banner {
+  gap: 0.6rem;
+}
+
+.sp-tab-meta {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-inline-size: 0;
+}
+
+.sp-tab-title {
+  margin: 0;
+  font-size: 0.8125rem;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sp-main {
+  display: grid;
+  grid-template-rows: auto 1fr;
+  min-block-size: 0;
+}
+
+.sp-panel {
+  padding-block-start: 0.75rem;
+}
+
+.empty-note {
+  margin: 0;
+  padding: 0.85rem;
+  border-radius: var(--radius-md);
+  background-color: var(--surface);
+  border: 1px dashed var(--line-strong);
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+
+.scan-summary {
+  margin: 0 0 0.65rem;
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--muted);
+}
+
+.scan-list {
+  display: grid;
+  gap: 0.65rem;
+}
+
+.scan-item-meta {
+  margin: 0;
+  font-size: 0.8125rem;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.draft-form {
+  gap: 0.65rem;
+}
+
+.meter-line {
+  margin: 0;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+.meter-line.is-over {
+  color: var(--bad);
+  font-weight: 700;
+}
+
+.draft-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
