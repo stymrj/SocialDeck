@@ -182,6 +182,8 @@ export async function facebookPage(command) {
   const STOPPED = { ok: false, error: 'Stopped before this item was changed.' };
 
   const clicked = new Set();
+  // The dialog a list entry sits in; its confirmation opens in a different one.
+  let rowDialog = null;
   const clickNamed = async (step) => {
     const labels = step.labels.map((label) => label.toLowerCase());
     const deadline = Date.now() + (step.timeout ?? 8000);
@@ -189,7 +191,8 @@ export async function facebookPage(command) {
     for (;;) {
       const scopes = step.scope === 'page'
         ? [main()]
-        : [...document.querySelectorAll(step.scope === 'dialog' ? '[role="dialog"]' : '[role="menu"], [role="listbox"], [role="dialog"]')];
+        : [...document.querySelectorAll(step.scope === 'dialog' ? '[role="dialog"]' : '[role="menu"], [role="listbox"], [role="dialog"]')]
+          .filter((scope) => scope !== rowDialog);
       const named = scopes
         .flatMap((scope) => [...scope.querySelectorAll('[role="button"], [role="menuitem"], [role="menuitemradio"], button')])
         .filter((el) => visible(el) && !clicked.has(el) && el.getAttribute('aria-disabled') !== 'true')
@@ -226,6 +229,7 @@ export async function facebookPage(command) {
       const row = activityRows().find((entry) => entry.item.id === step.key);
       if (row) {
         row.button.scrollIntoView({ block: 'center' });
+        rowDialog = row.button.closest('[role="dialog"]');
         row.button.click();
         clicked.add(row.button);
         await wait(900);
