@@ -416,7 +416,7 @@ export function createFacebookClient({ tabsApi, windowsApi, scriptingApi, readCo
     acceptRequest: onProfile([click('page', ['Respond', 'Confirm request', 'Confirm']), click('menu', ['Confirm'], { optional: true, timeout: 3000 })]),
     declineRequest: onProfile([click('page', ['Respond', 'Delete request']), click('menu', ['Delete request'], { optional: true, timeout: 3000 })]),
     cancelRequest: onActivityRow(['Cancel request', 'Delete']),
-    unlikePage: onProfile([click('page', ['Liked', 'Following']), click('menu', ['Unlike', 'Unlike this Page', 'Unfollow this Page', 'Unfollow'])]),
+    unlikePage: onProfile([click('page', ['Liked', 'Following']), click('menu', ['Unlike', 'Unlike this Page'])]),
     joinGroup: onProfile([click('page', ['Join group'])]),
     unfollowGroup: onProfile([click('page', ['Joined']), click('menu', ['Unfollow group'])]),
     muteGroup: onProfile([click('page', ['Joined']), click('menu', ['Manage notifications']), click('dialog', ['Off']), click('dialog', ['Save'])]),
