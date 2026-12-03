@@ -491,6 +491,8 @@ export function createFacebookClient({ tabsApi, windowsApi, scriptingApi, readCo
     if (!suffix) return url;
     // The suffix belongs on the path, before any tracking parameters of a shared link.
     const parsed = new URL(url);
+    const profileId = parsed.pathname === '/profile.php' ? parsed.searchParams.get('id') : null;
+    if (profileId) return `${parsed.origin}/profile.php?id=${profileId}&sk=${suffix.replace(/^\//, '')}`;
     return `${parsed.origin}${parsed.pathname.replace(/\/+$/, '')}${suffix}`;
   };
   const activity = (category) => {
