@@ -229,7 +229,7 @@ export async function facebookPage(command) {
       if (/^just now/i.test(name)) return 0;
       if (/^yesterday/i.test(name)) return 1;
       const short = name.match(/^(\d+)\s?([mhdwy])\b/i);
-      if (short) return Number(short[1]) * { m: 0, h: 0, d: 1, w: 7, y: 365 }[short[2].toLowerCase()];
+      if (short) return Number(short[1]) * { m: 1 / 1440, h: 1 / 24, d: 1, w: 7, y: 365 }[short[2].toLowerCase()];
       const date = name.match(/^(january|february|march|april|may|june|july|august|september|october|november|december)\s+(\d{1,2})(?:,\s*(\d{4}))?/i);
       if (!date) return null;
       const now = new Date();
