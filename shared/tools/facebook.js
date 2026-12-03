@@ -181,9 +181,10 @@ export async function facebookPage(command) {
     // A shared post can carry the same notice, so it only counts on a page without posts.
     if (!document.querySelector('[role="article"]') && text.length < 600 && /this content isn.t available|this page isn.t available/i.test(text)) return { ok: true, note: 'Not available (deactivated or blocked)' };
     await scrollDown();
-    // A pinned post sits first but can be old, so it is skipped.
+    // A pinned post sits first but can be old, so it is read only after the others.
+    const pinned = (post) => /pinned post/i.test(post.innerText ?? '');
     const stamp = [...document.querySelectorAll('[role="article"]')]
-      .filter((post) => !/pinned post/i.test(post.innerText ?? ''))
+      .sort((first, second) => pinned(first) - pinned(second))
       .flatMap((post) => [...post.querySelectorAll('a[href]')])
       .map((a) => norm(a.getAttribute('aria-label') ?? a.innerText))
       .find((name) => /^(\d+\s?[mhdwy]\b|just now|yesterday|(january|february|march|april|may|june|july|august|september|october|november|december)\s+\d)/i.test(name));
