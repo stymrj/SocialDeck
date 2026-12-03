@@ -1187,8 +1187,15 @@ div.media-frame {
 }
 
 /* All-tools menu shown on the popup, side panel and dashboard home. */
+.tools-menu-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  max-width: 100%;
+}
+
 .tools-menu-tabs button {
-  padding: 6px 12px;
+  flex: 1 1 auto;
+  padding: 6px 8px;
   border: 0;
   border-radius: var(--radius-pill);
   background: transparent;
