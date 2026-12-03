@@ -76,13 +76,15 @@ export async function handleInternalMessage(message, _sender, deps = {}) {
     case MESSAGE_TYPES.OPEN_DASHBOARD: {
       const tabsApi = deps.tabsApi ?? chrome.tabs;
       const dashboardUrl = (deps.getURL ?? chrome.runtime.getURL)('dashboard/dashboard.html');
+      // An optional view to open, e.g. "tools/ig-tracker".
+      const hash = /^[\w/-]{1,60}$/.test(message.hash ?? '') ? `#${message.hash}` : '';
       const existing = await tabsApi.query({ url: dashboardUrl });
       if (existing.length > 0 && existing[0].id) {
-        await tabsApi.update(existing[0].id, { active: true });
+        await tabsApi.update(existing[0].id, hash ? { active: true, url: dashboardUrl + hash } : { active: true });
         await focusWindow(existing[0].windowId, deps);
         return { ok: true, tabId: existing[0].id };
       }
-      const created = await tabsApi.create({ url: dashboardUrl });
+      const created = await tabsApi.create({ url: dashboardUrl + hash });
       return { ok: true, tabId: created.id };
     }
 

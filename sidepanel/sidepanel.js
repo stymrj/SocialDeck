@@ -1,3 +1,4 @@
+import { renderToolsMenu } from '../shared/tools-menu.js';
 import { MESSAGE_TYPES, STORAGE_KEYS } from '../background/config.js';
 import { renderDayStrip } from '../shared/day-strip.js';
 import {
@@ -287,4 +288,8 @@ document.addEventListener('DOMContentLoaded', async () => {
 document.getElementById('sp-clear-btn').addEventListener('click', async () => {
   await chrome.storage.local.remove(STORAGE_KEYS.LAST_SCAN);
   location.reload();
+});
+
+renderToolsMenu(document.getElementById('sp-tools-menu'), (toolId) => {
+  void chrome.runtime.sendMessage({ type: MESSAGE_TYPES.OPEN_DASHBOARD, hash: `tools/${toolId}` });
 });

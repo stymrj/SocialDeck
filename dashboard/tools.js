@@ -737,6 +737,20 @@ chrome.cookies.onChanged.addListener((change) => {
   if (mine && ['sessionid', 'ds_user_id', 'c_user'].includes(change.cookie.name)) void renderAccount();
 });
 
+let ready = false;
+let wanted = '';
+/** Opens a tool by id, switching to its platform first. */
+async function openTool(toolId) {
+  const platform = Object.keys(PLATFORM_TOOLS).find((key) => PLATFORM_TOOLS[key].some((tool) => tool.id === toolId));
+  if (!platform || state.running) return;
+  if (site.id !== platform) await selectPlatform(platform);
+  selectTool(PLATFORM_TOOLS[platform].find((tool) => tool.id === toolId));
+}
+document.addEventListener('socialdeck:open-tool', (event) => {
+  wanted = event.detail;
+  if (ready) void openTool(wanted);
+});
+
 async function selectPlatform(id) {
   if (state.running) {
     showToast('Stop the current run before switching platforms.', { tone: 'error' });
@@ -792,6 +806,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     paceSelect.append(opt);
   }
   await selectPlatform('instagram');
+  ready = true;
+  if (wanted) await openTool(wanted);
   await renderHistory();
   await renderSchedules();
 });

@@ -50,6 +50,7 @@
     <div class="tablist" role="tablist" aria-label="Companion tools">
       <button type="button" role="tab" id="tab-scan" aria-selected="true" tabindex="0">Results</button>
       <button type="button" role="tab" id="tab-draft" aria-selected="false" tabindex="-1">Quick draft</button>
+      <button type="button" role="tab" id="tab-tools" aria-selected="false" tabindex="-1">Tools</button>
     </div>
 
     <div role="tabpanel" aria-labelledby="tab-scan" class="sp-panel">
@@ -93,6 +94,9 @@
           <button type="button" class="btn btn-sm" id="sp-copy-btn">Copy text</button>
         </div>
       </form>
+    </div>
+    <div role="tabpanel" aria-labelledby="tab-tools" class="sp-panel" hidden="until-found">
+      <div class="panel" id="sp-tools-menu"></div>
     </div>
   </main>
 

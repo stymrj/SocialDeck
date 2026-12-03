@@ -1185,3 +1185,62 @@ div.media-frame {
 .panel {
   box-shadow: 0 10px 28px rgb(60 50 140 / 0.08);
 }
+
+/* All-tools menu shown on the popup, side panel and dashboard home. */
+.tools-menu-tabs button {
+  padding: 6px 12px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--muted);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.tools-menu-tabs button[aria-pressed='true'] {
+  background: var(--gradient);
+  color: #fff;
+}
+
+.tools-menu-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-block-start: 10px;
+}
+
+.tools-menu-group {
+  flex-basis: 100%;
+  margin-block-start: 6px;
+}
+
+.tools-menu-item {
+  --tone: #0f7f86;
+  padding: 7px 11px;
+  border: 1px solid color-mix(in srgb, var(--tone) 30%, transparent);
+  border-inline-start: 4px solid var(--tone);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--tone) 8%, var(--surface));
+  color: var(--ink);
+  font-size: 0.8125rem;
+  font-weight: 620;
+  cursor: pointer;
+  transition: transform 0.14s, box-shadow 0.14s;
+}
+
+.tools-menu-item:hover {
+  box-shadow: 0 6px 14px color-mix(in srgb, var(--tone) 22%, transparent);
+  transform: translateY(-1px);
+}
+
+.tools-menu-item[data-group='Following'] { --tone: #5b4bf5; }
+.tools-menu-item[data-group='Followers'] { --tone: #e1306c; }
+.tools-menu-item[data-group='Friends'] { --tone: #1877f2; }
+.tools-menu-item[data-group='Groups'] { --tone: #0e8f8a; }
+.tools-menu-item[data-group='Posts'] { --tone: #f08a24; }
+.tools-menu-item[data-group='Activity'] { --tone: #d2376b; }
+.tools-menu-item[data-group='Lists'] { --tone: #4b5578; }
+.tools-menu-item[data-group='Insights'] { --tone: #0aa37f; }
+.tools-menu-item[data-group='Backup & downloads'] { --tone: #2f6bf2; }

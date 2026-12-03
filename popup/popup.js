@@ -1,3 +1,4 @@
+import { renderToolsMenu } from '../shared/tools-menu.js';
 import { MESSAGE_TYPES } from '../background/config.js';
 import { detectPlatformFromUrl, PLATFORM_META, resolveSocialTarget } from '../shared/platform-utils.js';
 import { getPreferences, setPreferences } from '../shared/storage-service.js';
@@ -201,6 +202,11 @@ document.getElementById('url-form').addEventListener('submit', async (event) => 
 
 deepToggle.addEventListener('change', () => {
   void setPreferences({ deepScan: deepToggle.checked });
+});
+
+renderToolsMenu(document.getElementById('tools-menu'), async (toolId) => {
+  await chrome.runtime.sendMessage({ type: MESSAGE_TYPES.OPEN_DASHBOARD, hash: `tools/${toolId}` });
+  window.close();
 });
 
 openDashboardBtn.prepend(icon('grid', 15));

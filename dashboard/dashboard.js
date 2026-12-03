@@ -1,3 +1,4 @@
+import { renderToolsMenu } from '../shared/tools-menu.js';
 import { MESSAGE_TYPES, STORAGE_KEYS } from '../background/config.js';
 import { renderDayStrip } from '../shared/day-strip.js';
 import {
@@ -149,6 +150,10 @@ let editingDraftId = null;
 let refreshTimer = null;
 
 function switchView(viewName, { updateHash = true } = {}) {
+  // "tools/<tool id>" opens Account Tools on that tool.
+  const [view, toolId] = String(viewName).split('/');
+  viewName = view;
+  if (toolId) document.dispatchEvent(new CustomEvent('socialdeck:open-tool', { detail: toolId }));
   if (!VIEWS.includes(viewName)) viewName = 'overview';
   if (updateHash && location.hash !== `#${viewName}`) history.replaceState(null, '', `#${viewName}`);
   for (const btn of navButtons) {
@@ -1384,3 +1389,5 @@ document.getElementById('recent-clear-btn').addEventListener('click', async () =
   await chrome.storage.local.remove([STORAGE_KEYS.LAST_SCAN, STORAGE_KEYS.SCAN_HISTORY]);
   location.reload();
 });
+
+renderToolsMenu(document.getElementById('overview-tools-menu'), (toolId) => switchView(`tools/${toolId}`));
