@@ -368,7 +368,7 @@ test('every Facebook tool points at a real source and action', async () => {
   const { createFacebookClient } = await import('../shared/tools/facebook.js');
   const { FACEBOOK_TOOLS, TOOL_GROUPS } = await import('../shared/tools/catalog.js');
   const client = createFacebookClient({ readCookie: async () => '1' });
-  assert.equal(FACEBOOK_TOOLS.length, 48);
+  assert.equal(FACEBOOK_TOOLS.length, 53);
   for (const tool of FACEBOOK_TOOLS) {
     if (tool.action !== null) assert.equal(typeof client.actions[tool.action], 'function', tool.id);
     assert.equal(typeof tool.load, 'function', tool.id);
@@ -377,6 +377,8 @@ test('every Facebook tool points at a real source and action', async () => {
   }
   assert.throws(() => client.groupMembers('https://example.com/groups/1'), /not a Facebook link/);
   assert.throws(() => client.idOf(''), /Enter a Facebook link/);
+  assert.throws(() => client.messagesOf('https://www.facebook.com/nasa'), /link of a conversation/);
+  assert.equal(typeof client.videosOf('nasa'), 'function');
   assert.equal(typeof client.reactorsOf('https://www.facebook.com/nasa/posts/1'), 'function');
 });
 

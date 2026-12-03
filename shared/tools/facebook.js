@@ -1,3 +1,4 @@
+import { extractFacebookVideos } from './facebook-video.js';
 import { FatalToolError } from './runner.js';
 
 const ROOT = 'https://www.facebook.com';
@@ -152,6 +153,17 @@ export async function facebookPage(command) {
       await wait(1500);
       return box.scrollHeight > height;
     }
+    if (command.up) {
+      // A conversation loads older messages at the top of its own scrolling box.
+      const thread = [...main().querySelectorAll('*')]
+        .filter((el) => el.scrollHeight > el.clientHeight + 40 && /auto|scroll/.test(getComputedStyle(el).overflowY))
+        .sort((first, second) => second.scrollHeight - first.scrollHeight)[0];
+      if (!thread) return false;
+      const height = thread.scrollHeight;
+      thread.scrollTop = 0;
+      await wait(1500);
+      return thread.scrollHeight > height;
+    }
     const before = document.documentElement.scrollHeight;
     window.scrollTo(0, before);
     await wait(1500);
@@ -170,9 +182,32 @@ export async function facebookPage(command) {
       const found = document.documentElement.innerHTML.match(/fb:\/\/(profile|page|group)\/(\d+)/);
       if (found) items = [{ id: found[2], url: location.href, title: `${found[2]} (${found[1]})`, image: '', note: norm(document.title) }];
     }
+    else if (command.kind === 'videos') {
+      const found = new Map();
+      for (const anchor of main().querySelectorAll('a[href]')) {
+        const url = parse(anchor.href);
+        const id = url?.pathname.match(/\/(?:videos|reel)\/(?:[^/]+\/)?(\d+)/)?.[1] ?? (url?.pathname.startsWith('/watch') ? url.searchParams.get('v') : null);
+        if (!id || found.has(id)) continue;
+        found.set(id, {
+          id, url: `${url.origin}/watch/?v=${id}`, image: anchor.querySelector('img')?.src ?? '',
+          title: norm(anchor.getAttribute('aria-label') ?? anchor.innerText).slice(0, 140) || `Video ${id}`, note: '',
+        });
+      }
+      items = [...found.values()];
+    }
+    else if (command.kind === 'messages') {
+      items = [...main().querySelectorAll('[role="row"]')]
+        .map((row) => norm(row.innerText))
+        .filter(Boolean)
+        .map((text) => ({ id: text.slice(0, 200), url: location.href, title: text.slice(0, 140), image: '', note: text }));
+    }
     else if (command.kind === 'groups') items = linkItems(document.body, groupOf, null);
     else items = activityRows().map((row) => row.item);
     return { ok: true, items };
+  }
+
+  if (command.type === 'scripts') {
+    return { ok: true, text: [...document.scripts].map((script) => script.textContent ?? '').filter((text) => text.includes('browser_native_')).join('\n') };
   }
 
   // Reads a profile without changing anything: is it reachable, and when was the latest visible post.
@@ -309,12 +344,14 @@ const click = (scope, labels, extra = {}) => ({ type: 'click', scope, labels, ..
  * @param {object} [deps.scriptingApi]
  * @param {(name: string) => Promise<string | null>} [deps.readCookie]
  * @param {(ms: number) => Promise<unknown>} [deps.sleep]
+ * @param {(options: { url: string, filename: string }) => Promise<unknown>} [deps.download]
  */
-export function createFacebookClient({ tabsApi, windowsApi, scriptingApi, readCookie, sleep } = {}) {
+export function createFacebookClient({ tabsApi, windowsApi, scriptingApi, readCookie, sleep, download } = {}) {
   const tabs = () => tabsApi ?? chrome.tabs;
   const windows = () => windowsApi ?? chrome.windows;
   const scripting = () => scriptingApi ?? chrome.scripting;
   const pause = sleep ?? ((ms) => new Promise((resolve) => { setTimeout(resolve, ms); }));
+  const save = download ?? ((options) => chrome.downloads.download(options));
   const cookie = readCookie ?? (async (name) => (await chrome.cookies.get({ url: ROOT, name }))?.value ?? null);
 
   let tabId = null;
@@ -411,6 +448,7 @@ export function createFacebookClient({ tabsApi, windowsApi, scriptingApi, readCo
     restrictedList: { url: BLOCKING, rowLabels: ['Remove', 'Unrestrict'], prep: openBlockList('Restricted list', 'See your restricted list'), inDialog: true },
     messageBlocked: { url: BLOCKING, rowLabels: ['Unblock'], prep: openBlockList('Block messages', 'See your blocked list'), inDialog: true },
     saved: { url: `${ROOT}/saved`, rowLabels: ['More', 'More options'] },
+    friendRows: { url: `${ROOT}/me/friends`, rowLabels: ['More', 'Friends'] },
   };
   const listSource = (name) => buttonList(LISTS[name].url, LISTS[name].rowLabels, LISTS[name]);
   const pageUrl = (input, suffix = '') => {
@@ -450,6 +488,7 @@ export function createFacebookClient({ tabsApi, windowsApi, scriptingApi, readCo
     restrictedList: listSource('restrictedList'),
     messageBlocked: listSource('messageBlocked'),
     saved: listSource('saved'),
+    friendRows: listSource('friendRows'),
     requests: scrolled(`${ROOT}/friends/requests`, 'people', toEntity('user')),
     suggestions: scrolled(`${ROOT}/friends/suggestions`, 'people', toEntity('user')),
     likedPages: scrolled(`${ROOT}/pages/?category=liked&ref=bookmarks`, 'people', toEntity('user')),
@@ -535,6 +574,46 @@ export function createFacebookClient({ tabsApi, windowsApi, scriptingApi, readCo
       await show(item.url);
       return { note: (await runInPage({ type: 'peek' })).note };
     },
+    /** Unfriends only when the profile's latest visible post is from an earlier year or over a year old. */
+    async unfriendInactive(item) {
+      cancelled = false;
+      await show(item.url);
+      const { note } = await runInPage({ type: 'peek' });
+      if (!/Latest post: (\d+\s?y\b|.*\b(19|20)\d\d\b)/i.test(note)) return { note: `Kept. ${note}` };
+      await act([click('page', ['Friends']), click('menu', ['Unfriend']), click('dialog', ['Confirm'])]);
+      return { note: `Unfriended. ${note}` };
+    },
+    /** Unfriends from the friends list only when the profile itself cannot be opened. */
+    async unfriendDeactivated(item) {
+      cancelled = false;
+      if (!item.url) throw new Error('This entry has no profile link.');
+      await show(item.url);
+      const { note } = await runInPage({ type: 'peek' });
+      if (!note.startsWith('Not available')) return { note: 'Kept. The profile is available.' };
+      await onListRow('friendRows', [click('menu', ['Unfriend']), click('dialog', ['Confirm'])])(item);
+      return { note: 'Unfriended. The profile was not available.' };
+    },
+    limitComments: async (item) => {
+      cancelled = false;
+      await show(item.url);
+      await act([
+        click('page', ['Actions for this post']),
+        click('menu', ['Who can comment on your post?']),
+        click('dialog', ['Friends']),
+        click('dialog', ['Done', 'Save'], { optional: true, timeout: 3000 }),
+      ]);
+    },
+    /** Saves the full MP4 of one video through the browser's downloads. */
+    async downloadVideo(item) {
+      cancelled = false;
+      await show(item.url);
+      const { text } = await runInPage({ type: 'scripts' });
+      const videos = extractFacebookVideos(text);
+      const video = videos.find((entry) => entry.id === item.id) ?? videos[0];
+      if (!video) throw new Error('No downloadable video file was found on this page.');
+      await save({ url: video.url, filename: `SocialDeck/facebook-video-${item.id}.mp4` });
+      return { note: video.quality };
+    },
     deleteEntry: onActivityRow(['Delete', 'Remove', 'Remove reaction', 'Unlike']),
   };
 
@@ -559,5 +638,16 @@ export function createFacebookClient({ tabsApi, windowsApi, scriptingApi, readCo
     extra: { inDialog: true },
   });
 
-  return { getSession, sources, actions, cancel, groupMembers, idOf, reactorsOf };
+  const videosOf = (input) => scrolled(pageUrl(input, '/videos'), 'videos', toEntity('post'));
+  /** Messages of one conversation, read from the newest upwards. */
+  const messagesOf = (input) => {
+    const url = pageUrl(input);
+    if (!/\/messages\/|\/t\//.test(url)) throw new Error('Enter the link of a conversation, like facebook.com/messages/t/...');
+    return scrolled(url, 'messages', (item) => ({
+      // The CSV carries title and subtitle only, so a long message is kept whole in the subtitle.
+      id: item.id, kind: 'post', title: item.title, subtitle: item.note.length > 140 ? item.note : '', image: '', url: item.url, flags: {},
+    }), { extra: { up: true } });
+  };
+
+  return { getSession, sources, actions, cancel, groupMembers, idOf, reactorsOf, videosOf, messagesOf };
 }
