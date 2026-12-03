@@ -523,10 +523,10 @@ export function createFacebookClient({ tabsApi, windowsApi, scriptingApi, readCo
     messageBlocked: listSource('messageBlocked'),
     saved: listSource('saved'),
     // Protection is shared with the other friend tools, which key a friend by profile.
-    friendRows: async (cursor) => {
-      const page = await listSource('friendRows')(cursor);
+    friendRows: ((rows) => async (cursor) => {
+      const page = await rows(cursor);
       return { ...page, items: page.items.map((item) => ({ ...item, protectKey: profileKey(item.url) })) };
-    },
+    })(listSource('friendRows')),
     requests: scrolled(`${ROOT}/friends/requests`, 'people', toEntity('user')),
     suggestions: scrolled(`${ROOT}/friends/suggestions`, 'people', toEntity('user')),
     likedPages: scrolled(`${ROOT}/pages/?category=liked&ref=bookmarks`, 'people', toEntity('user')),
