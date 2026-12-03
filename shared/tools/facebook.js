@@ -471,6 +471,15 @@ export function createFacebookClient({ tabsApi, windowsApi, scriptingApi, readCo
     saved: { url: `${ROOT}/saved`, rowLabels: ['More', 'More options'] },
     friendRows: { url: `${ROOT}/me/friends`, rowLabels: ['More', 'Friends'] },
   };
+  const profileKey = (link) => {
+    try {
+      const url = new URL(link);
+      const id = url.pathname === '/profile.php' ? url.searchParams.get('id') : url.pathname.split('/').filter(Boolean)[0]?.toLowerCase();
+      return id || undefined;
+    } catch {
+      return undefined;
+    }
+  };
   const listSource = (name) => buttonList(LISTS[name].url, LISTS[name].rowLabels, LISTS[name]);
   const pageUrl = (input, suffix = '') => {
     const text = String(input ?? '').trim();
@@ -509,7 +518,11 @@ export function createFacebookClient({ tabsApi, windowsApi, scriptingApi, readCo
     restrictedList: listSource('restrictedList'),
     messageBlocked: listSource('messageBlocked'),
     saved: listSource('saved'),
-    friendRows: listSource('friendRows'),
+    // Protection is shared with the other friend tools, which key a friend by profile.
+    friendRows: async (cursor) => {
+      const page = await listSource('friendRows')(cursor);
+      return { ...page, items: page.items.map((item) => ({ ...item, protectKey: profileKey(item.url) })) };
+    },
     requests: scrolled(`${ROOT}/friends/requests`, 'people', toEntity('user')),
     suggestions: scrolled(`${ROOT}/friends/suggestions`, 'people', toEntity('user')),
     likedPages: scrolled(`${ROOT}/pages/?category=liked&ref=bookmarks`, 'people', toEntity('user')),
