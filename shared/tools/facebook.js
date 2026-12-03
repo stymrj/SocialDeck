@@ -168,7 +168,8 @@ export async function facebookPage(command) {
   // Reads a profile without changing anything: is it reachable, and when was the latest visible post.
   if (command.type === 'peek') {
     const text = norm(main().innerText);
-    if (/this content isn.t available|this page isn.t available/i.test(text)) return { ok: true, note: 'Not available (deactivated or blocked)' };
+    // A shared post can carry the same notice, so it only counts on a page without posts.
+    if (!document.querySelector('[role="article"]') && text.length < 600 && /this content isn.t available|this page isn.t available/i.test(text)) return { ok: true, note: 'Not available (deactivated or blocked)' };
     await scrollDown();
     const stamp = [...document.querySelectorAll('[role="article"] a[href]')]
       .map((a) => norm(a.getAttribute('aria-label') ?? a.innerText))
