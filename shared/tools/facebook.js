@@ -216,14 +216,27 @@ export async function facebookPage(command) {
     // A shared post can carry the same notice, so it only counts on a page without posts.
     if (!document.querySelector('[role="article"]') && text.length < 600 && /this content isn.t available|this page isn.t available/i.test(text)) return { ok: true, note: 'Not available (deactivated or blocked)' };
     await scrollDown();
-    // A pinned post sits first but can be old, so it is read only after the others.
-    const pinned = (post) => /pinned post/i.test(post.innerText ?? '');
-    const stamp = [...document.querySelectorAll('[role="article"]')]
-      .sort((first, second) => pinned(first) - pinned(second))
-      .flatMap((post) => [...post.querySelectorAll('a[href]')])
+    // Age in days of a post timestamp as Facebook writes it, or null when it is not one.
+    const ageOf = (name) => {
+      if (/^just now/i.test(name)) return 0;
+      if (/^yesterday/i.test(name)) return 1;
+      const short = name.match(/^(\d+)\s?([mhdwy])\b/i);
+      if (short) return Number(short[1]) * { m: 0, h: 0, d: 1, w: 7, y: 365 }[short[2].toLowerCase()];
+      const date = name.match(/^(january|february|march|april|may|june|july|august|september|october|november|december)\s+(\d{1,2})(?:,\s*(\d{4}))?/i);
+      if (!date) return null;
+      const now = new Date();
+      let when = new Date(`${date[1]} ${date[2]}, ${date[3] ?? now.getFullYear()}`);
+      // A date without a year is the most recent such day.
+      if (!date[3] && when > now) when = new Date(`${date[1]} ${date[2]}, ${now.getFullYear() - 1}`);
+      return Number.isNaN(when.getTime()) ? null : Math.max(0, Math.floor((now - when) / 86400000));
+    };
+    // The newest post wins wherever it sits: a pinned post comes first but can be older or newer than the rest.
+    const latest = [...document.querySelectorAll('[role="article"] a[href]')]
       .map((a) => norm(a.getAttribute('aria-label') ?? a.innerText))
-      .find((name) => /^(\d+\s?[mhdwy]\b|just now|yesterday|(january|february|march|april|may|june|july|august|september|october|november|december)\s+\d)/i.test(name));
-    return { ok: true, note: stamp ? `Latest post: ${stamp}` : 'No visible posts' };
+      .map((name) => ({ name, age: ageOf(name) }))
+      .filter((entry) => entry.age !== null)
+      .sort((first, second) => first.age - second.age)[0];
+    return { ok: true, note: latest ? `Latest post: ${latest.name}` : 'No visible posts', ageDays: latest ? latest.age : null };
   }
 
   // Set from the extension when the user presses Stop; checked before every click.
@@ -578,8 +591,8 @@ export function createFacebookClient({ tabsApi, windowsApi, scriptingApi, readCo
     async unfriendInactive(item) {
       cancelled = false;
       await show(item.url);
-      const { note } = await runInPage({ type: 'peek' });
-      if (!/Latest post: (\d+\s?y\b|.*\b(19|20)\d\d\b)/i.test(note)) return { note: `Kept. ${note}` };
+      const { note, ageDays } = await runInPage({ type: 'peek' });
+      if (!(ageDays > 365)) return { note: `Kept. ${note}` };
       await act([click('page', ['Friends']), click('menu', ['Unfriend']), click('dialog', ['Confirm'])]);
       return { note: `Unfriended. ${note}` };
     },
