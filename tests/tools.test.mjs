@@ -368,7 +368,7 @@ test('every Facebook tool points at a real source and action', async () => {
   const { createFacebookClient } = await import('../shared/tools/facebook.js');
   const { FACEBOOK_TOOLS, TOOL_GROUPS } = await import('../shared/tools/catalog.js');
   const client = createFacebookClient({ readCookie: async () => '1' });
-  assert.equal(FACEBOOK_TOOLS.length, 8);
+  assert.equal(FACEBOOK_TOOLS.length, 27);
   for (const tool of FACEBOOK_TOOLS) {
     assert.equal(typeof client.actions[tool.action], 'function', tool.id);
     assert.ok(TOOL_GROUPS.includes(tool.group), tool.id);

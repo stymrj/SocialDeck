@@ -362,6 +362,17 @@ export function createFacebookClient({ tabsApi, windowsApi, scriptingApi, readCo
     likes: activity('LIKEDPOSTS'),
     comments: activity('COMMENTSCLUSTER'),
     tags: activity('MANAGETAGSBYOTHERSCLUSTER'),
+    requests: scrolled(`${ROOT}/friends/requests`, 'people', toEntity('user')),
+    suggestions: scrolled(`${ROOT}/friends/suggestions`, 'people', toEntity('user')),
+    likedPages: scrolled(`${ROOT}/pages/?category=liked&ref=bookmarks`, 'people', toEntity('user')),
+    discoverGroups: scrolled(`${ROOT}/groups/discover`, 'groups', toEntity('group')),
+    sentRequests: activity('SENTFRIENDREQUESTS'),
+    archived: activity('ARCHIVED'),
+    trashed: activity('TRASH'),
+    searches: activity('SEARCH'),
+    watched: activity('VIDEOWATCH'),
+    groupPosts: activity('GROUPPOSTS'),
+    groupReactions: activity('GROUPREACTIONS'),
   };
 
   let cancelled = false;
@@ -387,6 +398,9 @@ export function createFacebookClient({ tabsApi, windowsApi, scriptingApi, readCo
     ]);
   };
 
+  /** The "..." button on a profile, under the names Facebook has used for it. */
+  const OPTIONS = ['See options', 'Profile settings see more options', 'More'];
+
   /** Single-item actions. Each resolves on success and throws otherwise. */
   const actions = {
     unfriend: onProfile([click('page', ['Friends']), click('menu', ['Unfriend']), click('dialog', ['Confirm'])]),
@@ -396,6 +410,20 @@ export function createFacebookClient({ tabsApi, windowsApi, scriptingApi, readCo
     unlike: onActivityRow(['Unlike', 'Remove reaction']),
     deleteComment: onActivityRow(['Delete']),
     removeTag: onActivityRow(['Remove tag']),
+    block: onProfile([click('page', OPTIONS), click('menu', ['Block']), click('dialog', ['Confirm', 'Block'])]),
+    poke: onProfile([click('page', OPTIONS), click('menu', ['Poke'])]),
+    addFriend: onProfile([click('page', ['Add friend'])]),
+    acceptRequest: onProfile([click('page', ['Respond', 'Confirm request', 'Confirm']), click('menu', ['Confirm'], { optional: true, timeout: 3000 })]),
+    declineRequest: onProfile([click('page', ['Respond', 'Delete request']), click('menu', ['Delete request'], { optional: true, timeout: 3000 })]),
+    cancelRequest: onActivityRow(['Cancel request', 'Delete']),
+    unlikePage: onProfile([click('page', ['Liked', 'Following']), click('menu', ['Unlike', 'Unlike this Page', 'Unfollow this Page', 'Unfollow'])]),
+    joinGroup: onProfile([click('page', ['Join group'])]),
+    unfollowGroup: onProfile([click('page', ['Joined']), click('menu', ['Unfollow group'])]),
+    muteGroup: onProfile([click('page', ['Joined']), click('menu', ['Manage notifications']), click('dialog', ['Off']), click('dialog', ['Save'])]),
+    archivePost: onActivityRow(['Archive', 'Move to archive']),
+    hidePost: onActivityRow(['Hide from profile', 'Hide from timeline']),
+    restore: onActivityRow(['Restore', 'Restore to profile']),
+    deleteEntry: onActivityRow(['Delete', 'Remove', 'Remove reaction', 'Unlike']),
   };
 
   /** Asks the page to make no further clicks for the item it is working on. */
