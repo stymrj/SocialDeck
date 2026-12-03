@@ -740,7 +740,8 @@ chrome.cookies.onChanged.addListener((change) => {
 });
 
 let ready = false;
-let wanted = '';
+// Read at load: selecting the first platform resets the address before the dashboard reads it.
+let wanted = location.hash.startsWith('#tools/') ? location.hash.slice(7) : '';
 /** Opens a tool by id, switching to its platform first. */
 async function openTool(toolId) {
   const platform = Object.keys(PLATFORM_TOOLS).find((key) => PLATFORM_TOOLS[key].some((tool) => tool.id === toolId));
