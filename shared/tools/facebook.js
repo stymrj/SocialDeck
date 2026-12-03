@@ -196,10 +196,18 @@ export async function facebookPage(command) {
       items = [...found.values()];
     }
     else if (command.kind === 'messages') {
+      // The same text can be sent more than once; counting from the newest keeps each copy apart as older ones load above.
+      const copies = new Map();
       items = [...main().querySelectorAll('[role="row"]')]
         .map((row) => norm(row.innerText))
         .filter(Boolean)
-        .map((text) => ({ id: text.slice(0, 200), url: location.href, title: text.slice(0, 140), image: '', note: text }));
+        .reverse()
+        .map((text) => {
+          const copy = (copies.get(text) ?? 0) + 1;
+          copies.set(text, copy);
+          return { id: `${copy}|${text}`, url: location.href, title: text.slice(0, 140), image: '', note: text };
+        })
+        .reverse();
     }
     else if (command.kind === 'groups') items = linkItems(document.body, groupOf, null);
     else items = activityRows().map((row) => row.item);
