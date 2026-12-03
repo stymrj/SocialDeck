@@ -484,7 +484,9 @@ export function createFacebookClient({ tabsApi, windowsApi, scriptingApi, readCo
   const pageUrl = (input, suffix = '') => {
     const text = String(input ?? '').trim();
     if (!text) throw new Error('Enter a Facebook link first.');
-    const url = /^https?:\/\//i.test(text) ? text : `${ROOT}/${text.replace(/^@|^\/+/, '')}`;
+    const url = /^https?:\/\//i.test(text) ? text
+      : /^([\w-]+\.)?facebook\.com\//i.test(text) ? `https://${text}`
+      : `${ROOT}/${text.replace(/^@|^\/+/, '')}`;
     if (!/^https:\/\/([\w-]+\.)?facebook\.com\//i.test(url)) throw new Error('That is not a Facebook link.');
     if (!suffix) return url;
     // The suffix belongs on the path, before any tracking parameters of a shared link.
@@ -683,7 +685,7 @@ export function createFacebookClient({ tabsApi, windowsApi, scriptingApi, readCo
   /** Messages of one conversation, read from the newest upwards. */
   const messagesOf = (input) => {
     const url = pageUrl(input);
-    if (!/\/messages\/|\/t\//.test(url)) throw new Error('Enter the link of a conversation, like facebook.com/messages/t/...');
+    if (!/\/t\/[\w.-]+/.test(new URL(url).pathname)) throw new Error('Enter the link of a conversation, like facebook.com/messages/t/...');
     return scrolled(url, 'messages', (item) => ({
       // The CSV carries title and subtitle only, so a long message is kept whole in the subtitle.
       id: item.id, kind: 'post', title: item.title, subtitle: item.note.length > 140 ? item.note : '', image: '', url: item.url, flags: {},
