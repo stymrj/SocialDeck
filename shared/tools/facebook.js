@@ -649,7 +649,8 @@ export function createFacebookClient({ tabsApi, windowsApi, scriptingApi, readCo
       await show(item.url);
       const { text } = await runInPage({ type: 'scripts' });
       const videos = extractFacebookVideos(text);
-      const video = videos.find((entry) => entry.id === item.id) ?? videos[0];
+      // A page can embed other videos; only the chosen one, or the only one, is saved under its name.
+      const video = videos.find((entry) => entry.id === item.id) ?? (videos.length === 1 ? videos[0] : undefined);
       if (!video) throw new Error('No downloadable video file was found on this page.');
       await save({ url: video.url, filename: `SocialDeck/facebook-video-${item.id}.mp4` });
       return { note: video.quality };
