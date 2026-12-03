@@ -403,7 +403,10 @@ export function createFacebookClient({ tabsApi, windowsApi, scriptingApi, readCo
     if (!text) throw new Error('Enter a Facebook link first.');
     const url = /^https?:\/\//i.test(text) ? text : `${ROOT}/${text.replace(/^@|^\/+/, '')}`;
     if (!/^https:\/\/([\w-]+\.)?facebook\.com\//i.test(url)) throw new Error('That is not a Facebook link.');
-    return url.replace(/\/+$/, '') + suffix;
+    if (!suffix) return url;
+    // The suffix belongs on the path, before any tracking parameters of a shared link.
+    const parsed = new URL(url);
+    return `${parsed.origin}${parsed.pathname.replace(/\/+$/, '')}${suffix}`;
   };
   const activity = (category) => {
     const listUrl = activityUrl(category);
