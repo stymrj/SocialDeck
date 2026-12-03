@@ -540,11 +540,16 @@ export function createFacebookClient({ tabsApi, windowsApi, scriptingApi, readCo
 
   const onListRow = (name, after) => async (item) => {
     cancelled = false;
+    await listRow(name, after, item);
+  };
+  /** The row steps alone, for actions that have already started and must still honour Stop. */
+  const listRow = async (name, after, item) => {
     const { rowLabels, prep, inDialog = false } = LISTS[name];
     const fresh = shownUrl !== item.listUrl;
     await show(item.listUrl, { reuse: true });
     if (cancelled) throw new Error('Stopped before this item was changed.');
     if (fresh && prep) await runInPage({ type: 'act', steps: prep });
+    if (cancelled) throw new Error('Stopped before this item was changed.');
     await runInPage({ type: 'act', rowLabels, inDialog, steps: [{ type: 'row', key: item.id }, ...after, { type: 'gone', key: item.id }] });
   };
 
@@ -603,7 +608,8 @@ export function createFacebookClient({ tabsApi, windowsApi, scriptingApi, readCo
       await show(item.url);
       const { note } = await runInPage({ type: 'peek' });
       if (!note.startsWith('Not available')) return { note: 'Kept. The profile is available.' };
-      await onListRow('friendRows', [click('menu', ['Unfriend']), click('dialog', ['Confirm'])])(item);
+      if (cancelled) throw new Error('Stopped before this item was changed.');
+      await listRow('friendRows', [click('menu', ['Unfriend']), click('dialog', ['Confirm'])], item);
       return { note: 'Unfriended. The profile was not available.' };
     },
     limitComments: async (item) => {
