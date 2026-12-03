@@ -486,3 +486,23 @@ test('scheduled runs do the daily batch, keep the rest, and pause on a fatal err
   assert.equal((await readSchedules(storage))[1].queue.length, 4);
   assert.equal(acted.length, 4);
 });
+
+test('threads archive, counts and list tools post to the expected endpoints', async () => {
+  const { client, calls } = fakeThreads({ '*': { body: { users: [{ pk: 5, username: 'eve' }] } } });
+  await client.actions.archive({ id: '10' });
+  await client.actions.hideCounts({ id: '10' });
+  await client.actions.showCounts({ id: '10' });
+  await client.actions.unmute({ id: '7' });
+  await client.actions.unrestrict({ id: '7' });
+  assert.deepEqual(calls.map((c) => c.url.replace('https://www.threads.com/api/v1/', '')), [
+    'media/10_42/only_me/',
+    'media/10_42/update_like_and_view_counts_visibility/',
+    'media/10_42/update_like_and_view_counts_visibility/',
+    'friendships/unmute_posts_or_story_from_follow/',
+    'restrict_action/unrestrict/',
+  ]);
+  assert.equal(calls[1].init.body, 'like_and_view_counts_disabled=1');
+  assert.equal(calls[2].init.body, 'like_and_view_counts_disabled=0');
+  assert.deepEqual((await client.sources.restricted()).items.map((item) => item.title), ['eve']);
+  for (const tool of THREADS_TOOLS) assert.ok(!tool.load || typeof tool.load === 'function', tool.id);
+});

@@ -209,6 +209,19 @@ export function createInstagramClient({ fetchImpl, readCookie } = {}) {
       const { userId } = await getSession();
       return feedOf(userId)(cursor);
     },
+    async restricted() {
+      const data = await request('restrict_action/restricted_users/');
+      return { items: (data.users ?? []).map(toUser), cursor: null };
+    },
+    async muted() {
+      const data = await request('friendships/muted_reels/');
+      return { items: (data.users ?? []).map(toUser), cursor: null };
+    },
+    /** Accounts your story is hidden from. */
+    async storyHidden() {
+      const data = await post('friendships/blocked_reels/');
+      return { items: (data.users ?? []).map(toUser), cursor: null };
+    },
     async saved(cursor) {
       const query = cursor ? `?max_id=${encodeURIComponent(cursor)}` : '';
       const data = await request(`feed/saved/posts/${query}`);
@@ -236,6 +249,16 @@ export function createInstagramClient({ fetchImpl, readCookie } = {}) {
     removeCloseFriend: (item) => post('friendships/set_besties/', { add: '[]', remove: JSON.stringify([item.id]) }),
     deletePost: (item) => post(`web/create/${item.id}/delete/`),
     unsave: (item) => post(`web/save/${item.id}/unsave/`),
+    unrestrict: (item) => post('web/restrict_action/unrestrict/', { target_user_id: item.id }),
+    unmute: (item) => post('friendships/unmute_posts_or_story_from_follow/', {
+      target_posts_author_id: item.id,
+      target_reel_author_id: item.id,
+    }),
+    showStory: (item) => post(`friendships/unblock_friend_reel/${item.id}/`),
+    hideCounts: (item) => post(`media/${item.id}/update_like_and_view_counts_visibility/`, { like_and_view_counts_disabled: '1' }),
+    showCounts: (item) => post(`media/${item.id}/update_like_and_view_counts_visibility/`, { like_and_view_counts_disabled: '0' }),
+    disableComments: (item) => post(`media/${item.id}/disable_comments/`),
+    enableComments: (item) => post(`media/${item.id}/enable_comments/`),
     /** Changes nothing: reports when the account last posted. */
     async checkActivity(item) {
       const data = await request(`feed/user/${item.id}/?count=1`);

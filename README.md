@@ -85,7 +85,7 @@ SocialDeck/
 │   ├── generate-icons.py         # Deterministic PNG icon generator (Pillow)
 │   ├── validate.py               # MV3, CSP, icon size, & footprint validator
 │   └── package-cws.ps1           # Clean Chrome Web Store ZIP packager
-├── tests/                        # Node.js built-in test runner suite (47 tests)
+├── tests/                        # Node.js built-in test runner suite (48 tests)
 ├── PRIVACY_POLICY.md             # Ready-to-host privacy policy template
 └── CHROMEWEBSTORE.md             # Complete Chrome Web Store listing & permission guide
 ```

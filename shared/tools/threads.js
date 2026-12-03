@@ -104,6 +104,18 @@ export function createThreadsClient({ fetchImpl, readCookie } = {}) {
     posts: feed('', (media, userId, index) => (
       isMine(media, userId) && !isRepost(media) && !isReply(media, index) ? [toPost(media)] : []
     )),
+    /** Own posts that carry a photo or video. */
+    media: feed('', (media, userId, index) => (
+      isMine(media, userId) && !isRepost(media) && !isReply(media, index) && mediaFiles(media).length > 0 ? [toPost(media)] : []
+    )),
+    async restricted() {
+      const data = await request('restrict_action/restricted_users/');
+      return { items: (data.users ?? []).map(toUser), cursor: null };
+    },
+    async muted() {
+      const data = await request('friendships/muted_reels/');
+      return { items: (data.users ?? []).map(toUser), cursor: null };
+    },
     /** Own replies only; the feed also returns the posts they answer, which can be the user's own. */
     replies: feed('replies/', (media, userId, index) => (
       isMine(media, userId) && isReply(media, index) ? [toPost(media)] : []
@@ -113,6 +125,11 @@ export function createThreadsClient({ fetchImpl, readCookie } = {}) {
       const original = media.text_post_app_info?.share_info?.reposted_post ?? media;
       return [toPost(original)];
     }),
+  };
+
+  const ownMedia = async (item, verb, form) => {
+    const { userId } = await getSession();
+    return post(`media/${item.id}_${userId}/${verb}/`, form);
   };
 
   const actions = {
@@ -127,6 +144,11 @@ export function createThreadsClient({ fetchImpl, readCookie } = {}) {
       const { userId } = await getSession();
       return post(`media/${item.id}_${userId}/delete/?media_type=TEXT_POST`);
     },
+    unrestrict: (item) => post('restrict_action/unrestrict/', { target_user_id: item.id }),
+    unmute: (item) => post('friendships/unmute_posts_or_story_from_follow/', { target_posts_author_id: item.id }),
+    archive: (item) => ownMedia(item, 'only_me'),
+    hideCounts: (item) => ownMedia(item, 'update_like_and_view_counts_visibility', { like_and_view_counts_disabled: '1' }),
+    showCounts: (item) => ownMedia(item, 'update_like_and_view_counts_visibility', { like_and_view_counts_disabled: '0' }),
     unrepost: (item) => post('repost/delete_text_app_repost/', { original_media_id: item.id }),
   };
 
