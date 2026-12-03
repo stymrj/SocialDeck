@@ -282,3 +282,9 @@ document.addEventListener('DOMContentLoaded', async () => {
   await Promise.all([refreshActiveTab(), refreshStrip()]);
   renderSnapshot(await getLastScanSnapshot());
 });
+
+// Clearing removes the scan results only; saved library items are kept.
+document.getElementById('sp-clear-btn').addEventListener('click', async () => {
+  await chrome.storage.local.remove(STORAGE_KEYS.LAST_SCAN);
+  location.reload();
+});
