@@ -142,6 +142,16 @@ export async function facebookPage(command) {
   };
 
   const scrollDown = async () => {
+    // A list inside a dialog scrolls in its own box, not with the page.
+    const box = command.inDialog
+      ? [listRoot(), ...listRoot().querySelectorAll('*')].find((el) => el.scrollHeight > el.clientHeight + 40 && /auto|scroll/.test(getComputedStyle(el).overflowY))
+      : null;
+    if (box) {
+      const height = box.scrollHeight;
+      box.scrollTop = height;
+      await wait(1500);
+      return box.scrollHeight > height;
+    }
     const before = document.documentElement.scrollHeight;
     window.scrollTo(0, before);
     await wait(1500);
