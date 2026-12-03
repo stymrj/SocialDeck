@@ -368,12 +368,16 @@ test('every Facebook tool points at a real source and action', async () => {
   const { createFacebookClient } = await import('../shared/tools/facebook.js');
   const { FACEBOOK_TOOLS, TOOL_GROUPS } = await import('../shared/tools/catalog.js');
   const client = createFacebookClient({ readCookie: async () => '1' });
-  assert.equal(FACEBOOK_TOOLS.length, 27);
+  assert.equal(FACEBOOK_TOOLS.length, 48);
   for (const tool of FACEBOOK_TOOLS) {
-    assert.equal(typeof client.actions[tool.action], 'function', tool.id);
+    if (tool.action !== null) assert.equal(typeof client.actions[tool.action], 'function', tool.id);
+    assert.equal(typeof tool.load, 'function', tool.id);
     assert.ok(TOOL_GROUPS.includes(tool.group), tool.id);
     assert.equal(tool.confirmed, false);
   }
+  assert.throws(() => client.groupMembers('https://example.com/groups/1'), /not a Facebook link/);
+  assert.throws(() => client.idOf(''), /Enter a Facebook link/);
+  assert.equal(typeof client.reactorsOf('https://www.facebook.com/nasa/posts/1'), 'function');
 });
 
 test('follower tracker saves a snapshot and reports who left and who is new', async () => {

@@ -68,7 +68,20 @@ export async function facebookPage(command) {
     for (const anchor of root.querySelectorAll('a[href]')) {
       const key = keyOf(anchor.href);
       if (!key || key.id === self) continue;
-      const entry = found.get(key.id) ?? { id: key.id, url: key.url, title: '', image: '' };
+      const entry = found.get(key.id) ?? { id: key.id, url: key.url, title: '', image: '', note: '' };
+      // The few lines around a name ("12 mutual friends", "Admin") are kept as a note.
+      // The block is the largest one around the link that mentions nobody else.
+      let block = anchor;
+      for (let level = 0; level < 6 && block.parentElement && block.parentElement !== root; level++) {
+        const others = [...block.parentElement.querySelectorAll('a[href]')].some((other) => {
+          const otherKey = keyOf(other.href);
+          return otherKey && otherKey.id !== key.id;
+        });
+        if (others) break;
+        block = block.parentElement;
+      }
+      const around = norm(block.innerText);
+      if (around.length > entry.note.length && around.length < 200) entry.note = around;
       const text = norm(anchor.textContent);
       if (text && !entry.title) entry.title = text.slice(0, 140);
       const img = anchor.querySelector('img, image');
@@ -79,9 +92,14 @@ export async function facebookPage(command) {
   };
 
   // Activity log: every entry has an options button; the entry is the block around it.
-  const ROW_BUTTONS = ['action options', 'more options'];
-  const rowButtons = () => [...main().querySelectorAll('[aria-label]')]
-    .filter((el) => ROW_BUTTONS.includes(norm(el.getAttribute('aria-label')).toLowerCase()) && visible(el));
+  // Other lists (blocked people, saved items) name their per-entry button differently.
+  const ROW_BUTTONS = (command.rowLabels ?? ['action options', 'more options']).map((label) => label.toLowerCase());
+  const listRoot = () => (command.inDialog ? [...document.querySelectorAll('[role="dialog"]')].filter(visible).pop() : null) ?? main();
+  const rowButtons = () => [...listRoot().querySelectorAll('[aria-label], [role="button"]')]
+    .filter((el) => {
+      const name = norm(el.getAttribute('aria-label') ?? el.innerText).toLowerCase();
+      return visible(el) && ROW_BUTTONS.some((label) => name === label || name.startsWith(`${label} `));
+    });
   const stripTracking = (href) => {
     const url = parse(href);
     if (!url) return '';
@@ -137,10 +155,25 @@ export async function facebookPage(command) {
       ? new URLSearchParams(location.search).get('id')
       : location.pathname.split('/').filter(Boolean)[0]?.toLowerCase();
     let items = [];
-    if (command.kind === 'people') items = linkItems(main(), profileOf, self);
+    if (command.kind === 'people') items = linkItems(command.inDialog ? listRoot() : main(), profileOf, self);
+    else if (command.kind === 'id') {
+      const found = document.documentElement.innerHTML.match(/fb:\/\/(profile|page|group)\/(\d+)/);
+      if (found) items = [{ id: found[2], url: location.href, title: `${found[2]} (${found[1]})`, image: '', note: norm(document.title) }];
+    }
     else if (command.kind === 'groups') items = linkItems(document.body, groupOf, null);
     else items = activityRows().map((row) => row.item);
     return { ok: true, items };
+  }
+
+  // Reads a profile without changing anything: is it reachable, and when was the latest visible post.
+  if (command.type === 'peek') {
+    const text = norm(main().innerText);
+    if (/this content isn.t available|this page isn.t available/i.test(text)) return { ok: true, note: 'Not available (deactivated or blocked)' };
+    await scrollDown();
+    const stamp = [...document.querySelectorAll('[role="article"] a[href]')]
+      .map((a) => norm(a.getAttribute('aria-label') ?? a.innerText))
+      .find((name) => /^(\d+\s?[mhdwy]\b|just now|yesterday|(january|february|march|april|may|june|july|august|september|october|november|december)\s+\d)/i.test(name));
+    return { ok: true, note: stamp ? `Latest post: ${stamp}` : 'No visible posts' };
   }
 
   // Set from the extension when the user presses Stop; checked before every click.
@@ -327,7 +360,7 @@ export function createFacebookClient({ tabsApi, windowsApi, scriptingApi, readCo
   }
 
   /** A list read by scrolling. The cursor is the scroll round; three rounds with nothing new end it. */
-  function scrolled(url, kind, toItem) {
+  function scrolled(url, kind, toItem, { prep, extra = {} } = {}) {
     let known = new Set();
     let idle = 0;
     return async (cursor) => {
@@ -335,8 +368,9 @@ export function createFacebookClient({ tabsApi, windowsApi, scriptingApi, readCo
         known = new Set();
         idle = 0;
         await show(url);
+        if (prep) await runInPage({ type: 'act', steps: prep });
       }
-      const { items } = await runInPage({ type: 'collect', kind, scroll: Boolean(cursor) });
+      const { items } = await runInPage({ type: 'collect', kind, scroll: Boolean(cursor), ...extra });
       const fresh = items.filter((item) => !known.has(item.id));
       for (const item of fresh) known.add(item.id);
       idle = fresh.length === 0 ? idle + 1 : 0;
@@ -345,8 +379,28 @@ export function createFacebookClient({ tabsApi, windowsApi, scriptingApi, readCo
   }
 
   const toEntity = (kind) => (item) => ({
-    id: item.id, kind, title: item.title, subtitle: '', image: item.image, url: item.url, flags: {},
+    id: item.id, kind, title: item.title, subtitle: item.note && item.note !== item.title ? item.note.replace(item.title, '').trim() : '', image: item.image, url: item.url, flags: {},
   });
+  /** A list whose entries carry their own button, optionally inside a dialog opened by `prep`. */
+  const buttonList = (listUrl, rowLabels, { prep, inDialog = false } = {}) => scrolled(listUrl, 'activity', (item) => ({
+    id: item.id, kind: 'post', title: item.title, subtitle: '', image: item.image, url: item.url, listUrl, flags: {},
+  }), { prep, extra: { rowLabels, inDialog } });
+  const BLOCKING = `${ROOT}/settings/?tab=blocking`;
+  const openBlockList = (section, link) => [click('page', [section, `Edit ${section}`]), click('dialog', [link, 'See list'], { optional: true, timeout: 4000 })];
+  const LISTS = {
+    blocked: { url: BLOCKING, rowLabels: ['Unblock'], prep: openBlockList('Block users', 'See your blocked list'), inDialog: true },
+    restrictedList: { url: BLOCKING, rowLabels: ['Remove', 'Unrestrict'], prep: openBlockList('Restricted list', 'See your restricted list'), inDialog: true },
+    messageBlocked: { url: BLOCKING, rowLabels: ['Unblock'], prep: openBlockList('Block messages', 'See your blocked list'), inDialog: true },
+    saved: { url: `${ROOT}/saved`, rowLabels: ['More', 'More options'] },
+  };
+  const listSource = (name) => buttonList(LISTS[name].url, LISTS[name].rowLabels, LISTS[name]);
+  const pageUrl = (input, suffix = '') => {
+    const text = String(input ?? '').trim();
+    if (!text) throw new Error('Enter a Facebook link first.');
+    const url = /^https?:\/\//i.test(text) ? text : `${ROOT}/${text.replace(/^@|^\/+/, '')}`;
+    if (!/^https:\/\/([\w-]+\.)?facebook\.com\//i.test(url)) throw new Error('That is not a Facebook link.');
+    return url.replace(/\/+$/, '') + suffix;
+  };
   const activity = (category) => {
     const listUrl = activityUrl(category);
     return scrolled(listUrl, 'activity', (item) => ({
@@ -362,6 +416,18 @@ export function createFacebookClient({ tabsApi, windowsApi, scriptingApi, readCo
     likes: activity('LIKEDPOSTS'),
     comments: activity('COMMENTSCLUSTER'),
     tags: activity('MANAGETAGSBYOTHERSCLUSTER'),
+    hidden: activity('HIDDENFROMPROFILE'),
+    timelinePosts: activity('STATUSCLUSTER'),
+    wallPosts: activity('WALLCLUSTER'),
+    storyReactions: activity('STORIESREACTIONS'),
+    connections: activity('FRIENDS'),
+    followHistory: activity('FOLLOWCLUSTER'),
+    anonPosts: activity('ANONYMOUSAUTHORPOSTS'),
+    sessions: activity('ACTIVESESSIONS'),
+    blocked: listSource('blocked'),
+    restrictedList: listSource('restrictedList'),
+    messageBlocked: listSource('messageBlocked'),
+    saved: listSource('saved'),
     requests: scrolled(`${ROOT}/friends/requests`, 'people', toEntity('user')),
     suggestions: scrolled(`${ROOT}/friends/suggestions`, 'people', toEntity('user')),
     likedPages: scrolled(`${ROOT}/pages/?category=liked&ref=bookmarks`, 'people', toEntity('user')),
@@ -398,6 +464,16 @@ export function createFacebookClient({ tabsApi, windowsApi, scriptingApi, readCo
     ]);
   };
 
+  const onListRow = (name, after) => async (item) => {
+    cancelled = false;
+    const { rowLabels, prep, inDialog = false } = LISTS[name];
+    const fresh = shownUrl !== item.listUrl;
+    await show(item.listUrl, { reuse: true });
+    if (cancelled) throw new Error('Stopped before this item was changed.');
+    if (fresh && prep) await runInPage({ type: 'act', steps: prep });
+    await runInPage({ type: 'act', rowLabels, inDialog, steps: [{ type: 'row', key: item.id }, ...after, { type: 'gone', key: item.id }] });
+  };
+
   /** The "..." button on a profile, under the names Facebook has used for it. */
   const OPTIONS = ['See options', 'Profile settings see more options', 'More'];
 
@@ -423,6 +499,20 @@ export function createFacebookClient({ tabsApi, windowsApi, scriptingApi, readCo
     archivePost: onActivityRow(['Archive', 'Move to archive']),
     hidePost: onActivityRow(['Hide from profile', 'Hide from timeline']),
     restore: onActivityRow(['Restore', 'Restore to profile']),
+    restrictFriend: onProfile([click('page', ['Friends']), click('menu', ['Edit Friend List', 'Edit friend list']), click('dialog', ['Restricted']), click('dialog', ['Done', 'Save'], { optional: true, timeout: 3000 })]),
+    blockMessages: onProfile([click('page', OPTIONS), click('menu', ['Block']), click('dialog', ['Block messages and calls']), click('dialog', ['Confirm', 'Block'])]),
+    unhidePost: onActivityRow(['Add to profile', 'Show on profile', 'Unhide from profile']),
+    endSession: onActivityRow(['Log out', 'Log Out']),
+    unblock: onListRow('blocked', [click('dialog', ['Confirm', 'Unblock'], { optional: true, timeout: 3000 })]),
+    unrestrict: onListRow('restrictedList', []),
+    unblockMessages: onListRow('messageBlocked', [click('dialog', ['Confirm', 'Unblock'], { optional: true, timeout: 3000 })]),
+    unsave: onListRow('saved', [click('menu', ['Unsave', 'Remove from saved'])]),
+    /** Changes nothing: reports whether the profile is reachable and its latest visible post. */
+    async checkProfile(item) {
+      cancelled = false;
+      await show(item.url);
+      return { note: (await runInPage({ type: 'peek' })).note };
+    },
     deleteEntry: onActivityRow(['Delete', 'Remove', 'Remove reaction', 'Unlike']),
   };
 
@@ -437,5 +527,15 @@ export function createFacebookClient({ tabsApi, windowsApi, scriptingApi, readCo
     }
   }
 
-  return { getSession, sources, actions, cancel };
+  /** Lists built from a link the user enters. */
+  const groupMembers = (input) => scrolled(pageUrl(input, '/members'), 'people', toEntity('user'));
+  const idOf = (input) => scrolled(pageUrl(input), 'id', (item) => ({
+    id: item.id, kind: 'user', title: item.title, subtitle: item.note, image: '', url: item.url, flags: {},
+  }));
+  const reactorsOf = (input) => scrolled(pageUrl(input), 'people', toEntity('user'), {
+    prep: [click('page', ['All reactions:', 'See who reacted to this', 'All reactions'])],
+    extra: { inDialog: true },
+  });
+
+  return { getSession, sources, actions, cancel, groupMembers, idOf, reactorsOf };
 }
