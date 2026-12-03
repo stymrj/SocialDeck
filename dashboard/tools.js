@@ -243,6 +243,8 @@ function selectTool(tool) {
     return;
   }
   state.loading?.abort();
+  // Keeps the address on the open tool, so a shortcut to another tool is always a change.
+  history.replaceState(null, '', `#tools/${tool.id}`);
   state.tool = tool;
   state.items = [];
   state.loaded = false;
@@ -757,6 +759,7 @@ async function selectPlatform(id) {
     return;
   }
   state.loading?.abort();
+  if (location.hash.startsWith('#tools/')) history.replaceState(null, '', '#tools');
   site = PLATFORMS[id];
   state.tool = null;
   state.items = [];
