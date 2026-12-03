@@ -1382,12 +1382,10 @@ document.addEventListener('DOMContentLoaded', async () => {
 // Clearing removes scan results only; saved library items are kept.
 document.getElementById('inspector-clear-btn').addEventListener('click', async () => {
   await chrome.storage.local.remove(STORAGE_KEYS.LAST_SCAN);
-  location.reload();
 });
 document.getElementById('recent-clear-btn').addEventListener('click', async () => {
   if (!confirm('Clear the scan history and the current scan results? Saved library items are kept.')) return;
   await chrome.storage.local.remove([STORAGE_KEYS.LAST_SCAN, STORAGE_KEYS.SCAN_HISTORY]);
-  location.reload();
 });
 
 renderToolsMenu(document.getElementById('overview-tools-menu'), (toolId) => switchView(`tools/${toolId}`));

@@ -287,7 +287,6 @@ document.addEventListener('DOMContentLoaded', async () => {
 // Clearing removes the scan results only; saved library items are kept.
 document.getElementById('sp-clear-btn').addEventListener('click', async () => {
   await chrome.storage.local.remove(STORAGE_KEYS.LAST_SCAN);
-  location.reload();
 });
 
 renderToolsMenu(document.getElementById('sp-tools-menu'), (toolId) => {
