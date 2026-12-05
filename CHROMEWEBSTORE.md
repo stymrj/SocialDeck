@@ -72,7 +72,7 @@ Load the unpacked extension in Chrome (`chrome://extensions`), open a social pag
 | `sidePanel` | permissions | Renders the companion side panel (`sidepanel/sidepanel.html`) so users can scan pages and draft posts alongside their browser tab. |
 | `storage` | permissions | Persists the user's saved library bookmarks, caption drafts, templates, and recent scan history locally in `chrome.storage.local`. |
 | `tabs` | permissions | Reads active and open Facebook, Instagram, and Threads tab URLs and titles from the popup, side panel, and dashboard (required because `activeTab` does not grant access from a side panel). |
-| `https://*.facebook.com/*`, `https://*.instagram.com/*`, `https://*.threads.com/*` | host_permissions | Required to read local session presence cookies, inject the on-demand page collector when triggered by the user, and run scoped header diagnostics. |
+| `https://*.facebook.com/*`, `https://*.instagram.com/*`, `https://*.threads.com/*`, `https://*.threads.net/*` | host_permissions | Required to read local session presence cookies, inject the on-demand page collector when triggered by the user, and run scoped header diagnostics. |
 | `https://*.fbcdn.net/*`, `https://*.cdninstagram.com/*` | host_permissions | Required so media thumbnails preview inside the extension workspace and user-initiated downloads/stream diagnostics can access platform CDN assets. |
 
 ## Privacy & Data Use

@@ -1,12 +1,12 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="light">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="color-scheme" content="light">
   <title>Today &amp; Sessions | SocialDeck</title>
   <link rel="stylesheet" href="../shared/theme.css">
   <link rel="stylesheet" href="dashboard.css">
+  <link rel="stylesheet" href="tools.css">
 </head>
 <body class="ledger-grid">
   <a href="#main-content" class="skip-link visually-hidden">Skip to workspace content</a>
@@ -14,19 +14,29 @@
   <div class="app-shell">
     <aside class="sidebar" aria-label="Workspace sidebar">
       <div class="sidebar-brand">
-        <img src="../icons/icon-48.png" alt="" width="32" height="32">
-        <span class="brand-name">SocialDeck</span>
+        <img src="../icons/icon-48.png" alt="" width="34" height="34">
+        <span class="brand-text">
+          <span class="brand-name">SocialDeck</span>
+          <span class="brand-sub">Social workspace</span>
+        </span>
       </div>
 
       <nav aria-label="Workspace sections" class="sidebar-nav">
         <button type="button" class="nav-btn" data-view="overview" aria-current="page">
           <svg aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
-          <span>Today &amp; Sessions</span>
+          <span>Dashboard</span>
         </button>
+        <p class="nav-label">Collect</p>
         <button type="button" class="nav-btn" data-view="inspector">
           <svg aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
           <span>Page Inspector</span>
         </button>
+        <p class="nav-label">Manage</p>
+        <button type="button" class="nav-btn" data-view="tools">
+          <svg aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.7 2.7-2.3-2.3Z"/></svg>
+          <span>Account Tools</span>
+        </button>
+        <p class="nav-label">Library</p>
         <button type="button" class="nav-btn" data-view="library">
           <svg aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z"/></svg>
           <span>Saved Library</span>
@@ -35,6 +45,7 @@
           <svg aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
           <span>Post Composer</span>
         </button>
+        <p class="nav-label">Settings</p>
         <button type="button" class="nav-btn" data-view="settings">
           <svg aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20v-6"/><path d="M6 20V10"/><path d="M18 20V4"/></svg>
           <span>Diagnostics</span>
@@ -52,48 +63,96 @@
           <span class="status-pill tnum" data-tone="muted">Checking sessions…</span>
         </div>
         <div class="topbar-controls">
-          <button type="button" class="btn btn-ghost btn-sm" id="overview-refresh-btn">Refresh</button>
-          <button type="button" class="btn btn-primary btn-sm" id="topbar-scan-btn">Scan Active Tab</button>
+          <label class="switch" title="Scrolls the page to load more posts before collecting">
+            <input type="checkbox" id="deep-toggle">
+            <span>Deep scan</span>
+          </label>
+          <button type="button" class="btn btn-ghost btn-icon" id="overview-refresh-btn" title="Refresh" aria-label="Refresh"></button>
+          <button type="button" class="btn btn-ghost btn-icon" id="theme-btn"></button>
+          <button type="button" class="btn btn-primary" id="topbar-scan-btn">Scan a page</button>
         </div>
       </header>
 
       <main id="main-content" class="workspace-main" tabindex="-1">
         <!-- View 1: Today & Sessions -->
         <section class="view-section" data-section="overview">
-          <header class="view-header">
-            <div>
-              <h1>Today &amp; Sessions</h1>
-              <p class="view-desc">Browser session status across Facebook, Instagram, and Threads with today’s local activity.</p>
+          <header class="hero">
+            <div class="hero-copy">
+              <p class="eyebrow" id="strip-date-label">Today</p>
+              <h1 id="hero-greeting">Welcome back</h1>
+              <p class="view-desc">Open a site and scan it in one click, clean up your accounts, and draft your next post. Everything stays in this browser.</p>
+            </div>
+            <div class="hero-actions">
+              <button type="button" class="btn hero-btn-main" id="hero-scan-btn">Scan a page</button>
+              <button type="button" class="btn hero-btn" data-goto="tools">Account tools</button>
             </div>
           </header>
+          <dl class="stat-grid" id="overview-summary"></dl>
 
-          <section aria-labelledby="day-strip-heading" class="panel">
+          <div class="overview-top-grid">
+
+          <section aria-labelledby="launch-title" class="panel launch-panel">
             <div class="panel-head">
-              <h2 id="day-strip-heading">Day Strip</h2>
-              <span class="eyebrow tnum" id="strip-date-label">Today</span>
+              <div>
+                <h2 id="launch-title">Open &amp; scan</h2>
+                <p class="muted-text">Not on a social page? Pick one. SocialDeck opens it (or switches to its tab) and scans it.</p>
+              </div>
             </div>
-            <div id="overview-day-strip"></div>
+            <div id="overview-launch"></div>
+            <form class="url-launch" id="overview-url-form">
+              <label class="visually-hidden" for="overview-url-input">Link or username to open and scan</label>
+              <input type="text" id="overview-url-input" class="input" placeholder="Paste a profile or post link, or type @username" autocomplete="off" spellcheck="false">
+              <button type="submit" class="btn btn-primary" id="overview-url-btn">Open &amp; scan</button>
+            </form>
+          </section>
+
+          <section aria-labelledby="quick-title" class="panel">
+            <div class="panel-head">
+              <h2 id="quick-title">Quick actions</h2>
+            </div>
+            <div class="quick-grid" id="quick-actions"></div>
+          </section>
+          </div>
+
+          <section aria-labelledby="all-tools-title" class="panel">
+            <div class="panel-head">
+              <div>
+                <h2 id="all-tools-title">All account tools</h2>
+                <p class="muted-text">Pick a tool to open it. Nothing changes on your account until you load a list and confirm.</p>
+              </div>
+            </div>
+            <div id="overview-tools-menu"></div>
           </section>
 
           <section aria-labelledby="session-cards-title" class="block-section">
-            <h2 id="session-cards-title" class="eyebrow">Connected Accounts</h2>
+            <h2 id="session-cards-title" class="eyebrow">Accounts in this browser</h2>
             <div class="platform-grid" id="overview-sessions"></div>
           </section>
 
           <div class="overview-lower-grid">
             <section aria-labelledby="open-tabs-title" class="panel">
               <div class="panel-head">
-                <h2 id="open-tabs-title">Open Social Tabs</h2>
+                <h2 id="open-tabs-title">Open social tabs</h2>
                 <span class="status-pill tnum" data-tone="info" id="open-tabs-count">0 tabs</span>
               </div>
-              <div class="table-wrap" tabindex="0" role="region" aria-labelledby="open-tabs-title" id="open-tabs-container"></div>
+              <div class="tab-list" id="open-tabs-container"></div>
             </section>
 
-            <section aria-labelledby="summary-title" class="panel">
+            <section aria-labelledby="day-strip-heading" class="panel">
               <div class="panel-head">
-                <h2 id="summary-title">Workspace</h2>
+                <h2 id="day-strip-heading">Today's activity</h2>
+                <div class="legend">
+                  <span data-kind="scan">Scans</span>
+                  <span data-kind="library">Saved</span>
+                  <span data-kind="draft">Drafts</span>
+                </div>
               </div>
-              <dl class="summary-list" id="overview-summary"></dl>
+              <div id="overview-day-strip"></div>
+              <div class="recent-head">
+                <h3 class="eyebrow recent-title">Recent scans</h3>
+                <button type="button" class="btn btn-sm btn-ghost" id="recent-clear-btn">Clear history</button>
+              </div>
+              <div class="recent-list" id="recent-scans"></div>
             </section>
           </div>
         </section>
@@ -103,9 +162,11 @@
           <header class="view-header">
             <div>
               <h1>Page Inspector</h1>
-              <p class="view-desc">Scan an open Facebook, Instagram, or Threads tab on demand to collect images, videos, and post links.</p>
+              <p class="view-desc">Collect the photos, videos and post links from any Facebook, Instagram or Threads page.</p>
             </div>
             <div class="header-actions">
+              <button type="button" class="btn btn-sm" id="save-all-btn" disabled>Save all</button>
+              <button type="button" class="btn btn-sm" id="download-all-btn" disabled>Download all</button>
               <button type="button" class="btn btn-sm" id="export-scan-json-btn" disabled>Export JSON</button>
               <button type="button" class="btn btn-sm" id="export-scan-csv-btn" disabled>Export CSV</button>
             </div>
@@ -113,12 +174,22 @@
 
           <form id="scan-controls-form" class="toolbar-panel">
             <div class="field toolbar-grow">
-              <label for="inspector-tab-select">Open Social Tab</label>
+              <label for="inspector-tab-select">Open social tab</label>
               <select id="inspector-tab-select" class="select"></select>
             </div>
             <div class="toolbar-buttons">
               <button type="button" class="btn" id="refresh-tab-list-btn">Reload</button>
-              <button type="submit" class="btn btn-primary" id="run-scan-btn">Scan Tab</button>
+              <button type="submit" class="btn btn-primary" id="run-scan-btn">Scan tab</button>
+            </div>
+          </form>
+
+          <form class="toolbar-panel" id="inspector-url-form">
+            <div class="field toolbar-grow">
+              <label for="inspector-url-input">Or open a link and scan it</label>
+              <input type="text" id="inspector-url-input" class="input" placeholder="https://www.instagram.com/username  ·  @username" autocomplete="off" spellcheck="false">
+            </div>
+            <div class="toolbar-buttons">
+              <button type="submit" class="btn" id="inspector-url-btn">Open &amp; scan</button>
             </div>
           </form>
 
@@ -130,9 +201,119 @@
               <button type="button" role="tab" id="flt-post" data-filter="post" aria-selected="false" tabindex="-1">Post Links</button>
             </div>
             <p class="scan-status-text tnum" id="inspector-status-text">No tab scanned yet.</p>
+            <button type="button" class="btn btn-sm" id="inspector-clear-btn" title="Remove the scanned photos, videos and links shown here">Clear results</button>
           </div>
 
-          <div class="cards-grid" id="inspector-grid"></div>
+          <div class="media-grid" id="inspector-grid"></div>
+        </section>
+
+        <!-- View: Account Tools -->
+        <section class="view-section" data-section="tools" hidden>
+          <header class="view-header">
+            <div>
+              <h1>Account Tools</h1>
+              <p class="view-desc">Clean up your own account in bulk. Load a list, pick what to act on, and SocialDeck works through it at a steady pace. Everything runs in this browser.</p>
+            </div>
+            <div class="header-actions" id="tools-account"></div>
+          </header>
+
+          <div class="tablist" role="tablist" aria-label="Platform" id="tools-platforms">
+            <button type="button" role="tab" id="tools-tab-instagram" data-platform="instagram" aria-selected="true" tabindex="0">Instagram</button>
+            <button type="button" role="tab" id="tools-tab-threads" data-platform="threads" aria-selected="false" tabindex="-1">Threads</button>
+            <button type="button" role="tab" id="tools-tab-facebook" data-platform="facebook" aria-selected="false" tabindex="-1">Facebook</button>
+          </div>
+
+          <div class="tools-layout">
+            <aside class="tool-catalog" aria-label="Tools">
+              <div id="tool-catalog"></div>
+              <section class="panel tool-history" aria-labelledby="tool-schedules-title">
+                <h2 id="tool-schedules-title">Scheduled runs</h2>
+                <div class="stack-list" id="tool-schedules"></div>
+              </section>
+              <section class="panel tool-history" aria-labelledby="tool-history-title">
+                <h2 id="tool-history-title">Recent runs</h2>
+                <div class="stack-list" id="tool-history"></div>
+              </section>
+            </aside>
+
+            <div class="tool-workspace">
+              <div class="empty-state" id="tool-empty">
+                <span class="empty-art" id="tool-empty-art"></span>
+                <h3>Pick a tool</h3>
+                <p>Nothing happens to your account until you load a list, select items and confirm.</p>
+              </div>
+
+              <section class="panel tool-panel" id="tool-panel" aria-labelledby="tool-title" hidden>
+                <div class="tool-head">
+                  <div>
+                    <div class="tool-title-row">
+                      <h2 id="tool-title"></h2>
+                      <span class="status-pill" data-tone="warn" id="tool-untested" title="Built from the site's web requests but not yet checked against a signed-in account">Untested</span>
+                    </div>
+                    <p class="muted-text" id="tool-desc"></p>
+                  </div>
+                  <div class="header-actions">
+                    <button type="button" class="btn btn-sm" id="tool-export-btn" disabled>Export CSV</button>
+                    <button type="button" class="btn btn-sm" id="tool-json-btn" disabled>Export JSON</button>
+                    <button type="button" class="btn btn-primary" id="tool-load-btn">Load list</button>
+                  </div>
+                </div>
+
+                <p class="risk-note" id="tool-risk">Bulk actions are against Instagram's terms and too many too fast can get an account limited. Start with a small batch on Safe pace.</p>
+
+                <div class="field" id="tool-input-field" hidden>
+                  <label for="tool-input" id="tool-input-label"></label>
+                  <input type="text" id="tool-input" class="input" autocomplete="off" spellcheck="false">
+                </div>
+
+                <div class="tool-filters">
+                  <div class="field toolbar-grow">
+                    <label for="tool-search">Search</label>
+                    <input type="search" id="tool-search" class="input" placeholder="Filter by name or text…">
+                  </div>
+                  <div class="field">
+                    <label for="tool-flag">Show</label>
+                    <select id="tool-flag" class="select"></select>
+                  </div>
+                  <label class="switch" title="Protected items are never selected or acted on">
+                    <input type="checkbox" id="tool-hide-protected">
+                    <span>Hide protected</span>
+                  </label>
+                </div>
+
+                <div class="tool-progress" id="tool-progress" hidden>
+                  <div class="tool-progress-head">
+                    <p class="tnum" id="tool-progress-text"></p>
+                    <button type="button" class="btn btn-sm" id="tool-stop-btn">Stop</button>
+                  </div>
+                  <progress id="tool-progress-bar" max="1" value="0"></progress>
+                  <ul class="tool-log" id="tool-log" aria-label="Run log"></ul>
+                </div>
+                <p class="tool-note" id="tool-note" hidden></p>
+                <p class="tool-status tnum" id="tool-status" role="status">Press Load list to fetch your data from Instagram.</p>
+                <div class="tool-list" id="tool-list"></div>
+                <button type="button" class="btn btn-ghost btn-block" id="tool-more" hidden>Show more</button>
+
+                <div class="tool-runbar" id="tool-runbar">
+                  <label class="tool-select-all">
+                    <input type="checkbox" id="tool-select-all">
+                    <span class="tnum" id="tool-selected-text">0 selected</span>
+                  </label>
+                  <div class="field">
+                    <label for="tool-pace" class="visually-hidden">Pace</label>
+                    <select id="tool-pace" class="select"></select>
+                  </div>
+                  <label class="switch" title="Walk through the list without changing anything on your account">
+                    <input type="checkbox" id="tool-dry">
+                    <span>Dry run</span>
+                  </label>
+                  <button type="button" class="btn" id="tool-schedule-btn" title="Work through the selection in small daily batches, even with this page closed" disabled>Schedule…</button>
+                  <button type="button" class="btn btn-danger" id="tool-run-btn" disabled>Run</button>
+                </div>
+
+              </section>
+            </div>
+          </div>
         </section>
 
         <!-- View 3: Saved Library -->
@@ -207,7 +388,7 @@
               </div>
 
               <footer class="composer-actions">
-                <button type="submit" class="btn btn-primary">Save Draft</button>
+                <button type="submit" class="btn btn-primary" id="cmp-save-btn">Save draft</button>
                 <button type="button" class="btn" id="cmp-save-template-btn">Save Template</button>
                 <button type="button" class="btn" id="cmp-copy-all-btn">Copy Text</button>
                 <button type="button" class="btn btn-ghost" id="cmp-clear-btn">Clear</button>
@@ -285,6 +466,7 @@
   <nav class="mobile-nav" aria-label="Quick sections">
     <button type="button" class="nav-btn" data-view="overview" aria-current="page">Today</button>
     <button type="button" class="nav-btn" data-view="inspector">Inspector</button>
+    <button type="button" class="nav-btn" data-view="tools">Tools</button>
     <button type="button" class="nav-btn" data-view="library">Library</button>
     <button type="button" class="nav-btn" data-view="composer">Composer</button>
     <button type="button" class="nav-btn" data-view="settings">Diagnostics</button>
@@ -297,7 +479,7 @@
         <p class="eyebrow" id="detail-sheet-eyebrow">Item Detail</p>
         <h1 id="detail-sheet-title">Details</h1>
       </div>
-      <button type="button" class="btn btn-sm" id="detail-sheet-close" autofocus>Close</button>
+      <button type="button" class="btn btn-sm btn-ghost" id="detail-sheet-close" autofocus>Close</button>
     </div>
     <div class="sheet-body" id="detail-sheet-body"></div>
     <div class="sheet-footer" id="detail-sheet-footer"></div>
@@ -352,6 +534,18 @@
     </form>
   </dialog>
 
+  <dialog id="tool-confirm" aria-labelledby="tool-confirm-title">
+    <form method="dialog">
+      <h1 id="tool-confirm-title">Confirm</h1>
+      <p id="tool-confirm-text"></p>
+      <div class="dialog-actions">
+        <button type="submit" value="cancel" class="btn" autofocus>Cancel</button>
+        <button type="submit" value="confirm" class="btn btn-danger" id="tool-confirm-btn">Run</button>
+      </div>
+    </form>
+  </dialog>
+
   <script type="module" src="dashboard.js"></script>
+  <script type="module" src="tools.js"></script>
 </body>
 </html>

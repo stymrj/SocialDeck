@@ -10,7 +10,7 @@
 [![GitHub Forks](https://img.shields.io/github/forks/stymrj/SocialDeck?style=for-the-badge&color=0B5D7A)](https://github.com/stymrj/SocialDeck/network/members)
 [![Manifest V3](https://img.shields.io/badge/Chrome-Manifest%20V3-004651?style=for-the-badge&logo=googlechrome&logoColor=white)](#quick-start)
 [![Local First](https://img.shields.io/badge/Privacy-100%25%20Local--First-156D43?style=for-the-badge)](#privacy--security)
-[![Tests](https://img.shields.io/badge/Unit%20Tests-19%20Passing-E44B25?style=for-the-badge)](#development--testing)
+[![Tests](https://img.shields.io/badge/Unit%20Tests-47%20Passing-E44B25?style=for-the-badge)](#development--testing)
 
 [Features](#-features) • [Architecture](#-architecture) • [Quick Start](#-quick-start) • [Chrome Web Store](#-chrome-web-store-ready) • [Privacy](#-privacy--security)
 
@@ -22,7 +22,7 @@
 
 Most browser social managers force your account cookies, drafts, or browsing activity through remote SaaS servers. **SocialDeck runs 100% inside your browser** with zero backend servers, zero analytics, and zero third-party telemetry.
 
-Designed as a calm **Light-Mode Workday Instrument Panel** (`#F3F7F7` subtle ledger-grid ground, `#FFFFFF` hairline cards, `#004651` deep teal actions, and `#E44B25` live state indicators), SocialDeck turns Chrome into an organized local workspace for Facebook, Instagram, and Threads.
+With a light, colourful interface (dark theme one click away), brand-coloured platform marks and a media grid with hover actions, SocialDeck turns Chrome into an organized local workspace for Facebook, Instagram, and Threads.
 
 ---
 
@@ -30,10 +30,18 @@ Designed as a calm **Light-Mode Workday Instrument Panel** (`#F3F7F7` subtle led
 
 | Capability | What It Does | Where It Lives |
 |---|---|---|
+| **Open & Scan** | One click opens Facebook, Instagram or Threads (or switches to its open tab), waits for the page and scans it. Also accepts a pasted link or `@username`. Optional **Deep scan** scrolls the page to load more posts first. | Popup, Side Panel & Dashboard |
 | **Today & Sessions** | Checks local browser login state across Facebook, Instagram, and Threads (masked IDs only), monitors open social tabs, and plots your 24-hour **Day Strip** activity log. | Full Workspace Dashboard |
 | **On-Demand Page Inspector** | Collects visible images, video references/posters, and post links from an active social tab *only* when triggered, with slide-over detail sheets, direct downloads, and JSON/CSV export. | Dashboard & Side Panel |
 | **Companion Side Panel** | Works side-by-side while browsing feeds with a compact Day Strip, instant page scanner, and quick draft scratchpad (`Alt+Shift+S`). | Chrome Side Panel |
 | **Quick Hub Popup** | Instant toolbar overview showing platform session pills, active tab detection, and one-click launch into Side Panel or Dashboard. | Toolbar Popup |
+| **Account Tools (Instagram)** | Bulk tools for your own account: unfollow, unfollow non-followers, follow back, remove / block / restrict followers, mute, close friends, delete posts, remove saved, unblock. Load a list, filter, protect accounts you never want touched, dry-run, then run at a paced speed with a stop button. Not yet verified against a signed-in account. | Dashboard Account Tools |
+| **Account Tools (Threads)** | The same runner for Threads: unfollow, unfollow non-followers, follow back, mute / block / restrict, remove followers, delete posts, delete replies, remove reposts, unblock. Not yet verified against a signed-in account. | Dashboard Account Tools |
+| **Account Tools (Facebook)** | Unfriend, unfollow friends, unfollow pages and people, leave groups, delete posts, remove likes, delete comments, remove tags. Facebook has no stable request API for these, so the tools open a separate Facebook window and click the same buttons you would; keep that window open and Facebook set to English. Not yet verified against a signed-in account. | Dashboard Account Tools |
+| **Insights** | Follower tracker (saves a snapshot each time and lists who unfollowed you and who is new), ghost followers (liked none of your 12 latest posts) and inactive accounts (when each account you follow last posted) for Instagram; follower tracker for Threads. Not yet verified against a signed-in account. | Dashboard Account Tools |
+| **Backup & downloads** | Export followers, following and posts together as CSV or JSON; download all photos, videos, reels and current stories of an Instagram profile, or your Threads post media, as one ZIP. A page scan of an Instagram or Threads video gives the complete MP4. | Dashboard Account Tools, scan |
+| **Scheduled runs** | Work through a selection in small daily batches (up to 50 a day) in the background, with pause, resume and delete. Chrome must be open; Instagram and Threads only. | Dashboard Account Tools |
+| **Facebook video download** | Scanning a Facebook video, reel or watch page finds the complete MP4 file (HD when Facebook offers it) instead of only the cover image. | Page Inspector, side panel |
 | **Saved Library** | Local bookmark archive (`chrome.storage.local`) with notes, instant search, platform filters, and portable JSON backup/import. | Dashboard Library |
 | **Post & Thread Composer** | Live tabular character & hashtag counters (`500` Threads / `2,200` Instagram / `63,206` Facebook), reusable templates, and automatic numbered **Threads Splitter** (`1/N`). | Dashboard & Side Panel |
 | **Header & Stream Diagnostics** | 5 static `declarativeNetRequest` rules for Meta API headers & `Cross-Origin-Resource-Policy` previews, plus a pull-based chunked HTTP stream tester (`socialdeck:http-stream:v1`). | Background + Diagnostics |
@@ -77,7 +85,7 @@ SocialDeck/
 │   ├── generate-icons.py         # Deterministic PNG icon generator (Pillow)
 │   ├── validate.py               # MV3, CSP, icon size, & footprint validator
 │   └── package-cws.ps1           # Clean Chrome Web Store ZIP packager
-├── tests/                        # Node.js built-in test runner suite (19 tests)
+├── tests/                        # Node.js built-in test runner suite (48 tests)
 ├── PRIVACY_POLICY.md             # Ready-to-host privacy policy template
 └── CHROMEWEBSTORE.md             # Complete Chrome Web Store listing & permission guide
 ```

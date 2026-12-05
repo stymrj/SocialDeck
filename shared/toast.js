@@ -1,5 +1,5 @@
 /**
- * Accessible toast notification helper using popover="manual" and a polite live region.
+ * Accessible toast notification helper with a polite live region.
  */
 
 let toastCounter = 0;
@@ -12,7 +12,7 @@ let toastCounter = 0;
  * @param {'info' | 'success' | 'error'} [options.tone='info']
  * @param {number} [options.durationMs=4500] Set 0 for persistent until dismissed
  */
-export function showToast(message, { tone = 'info', durationMs = 4500 } = {}) {
+export function showToast(message, { tone = 'info', durationMs = 3800 } = {}) {
   // Suppress background toasts while a modal dialog is open
   if (document.querySelector('dialog[open]')) {
     announceLive(message);
@@ -25,7 +25,7 @@ export function showToast(message, { tone = 'info', durationMs = 4500 } = {}) {
   const toast = document.createElement('div');
   toast.id = id;
   toast.className = 'toast';
-  toast.setAttribute('popover', 'manual');
+  toast.setAttribute('role', 'status');
   toast.dataset.tone = tone;
 
   const textSpan = document.createElement('span');
@@ -33,18 +33,12 @@ export function showToast(message, { tone = 'info', durationMs = 4500 } = {}) {
 
   const closeBtn = document.createElement('button');
   closeBtn.type = 'button';
-  closeBtn.className = 'btn btn-sm';
-  closeBtn.setAttribute('popovertarget', id);
-  closeBtn.setAttribute('popovertargetaction', 'hide');
+  closeBtn.className = 'btn btn-sm btn-ghost';
   closeBtn.setAttribute('aria-label', 'Dismiss notification');
   closeBtn.textContent = 'Close';
 
   toast.append(textSpan, closeBtn);
   region.append(toast);
-
-  if (typeof toast.showPopover === 'function') {
-    toast.showPopover();
-  }
 
   announceLive(message);
 
@@ -53,9 +47,6 @@ export function showToast(message, { tone = 'info', durationMs = 4500 } = {}) {
 
   const removeToast = () => {
     if (timer) clearTimeout(timer);
-    if (typeof toast.hidePopover === 'function' && toast.matches(':popover-open')) {
-      toast.hidePopover();
-    }
     toast.remove();
   };
 

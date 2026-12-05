@@ -1,9 +1,8 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="light">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="color-scheme" content="light">
   <title>SocialDeck</title>
   <link rel="stylesheet" href="../shared/theme.css">
   <link rel="stylesheet" href="popup.css">
@@ -11,37 +10,56 @@
 <body class="ledger-grid">
   <header class="popup-header">
     <div class="brand-lockup">
-      <img src="../icons/icon-32.png" alt="" width="28" height="28">
-      <h1>SocialDeck</h1>
+      <img src="../icons/icon-48.png" alt="" width="30" height="30">
+      <div>
+        <h1>SocialDeck</h1>
+        <p class="version-text tnum" id="version-badge">v1.1.0</p>
+      </div>
     </div>
-    <span class="version-text tnum" id="version-badge">v1.0.0</span>
+    <div class="header-tools">
+      <button type="button" class="btn btn-ghost btn-icon btn-sm" id="refresh-btn" title="Refresh" aria-label="Refresh"></button>
+      <button type="button" class="btn btn-ghost btn-icon btn-sm" id="theme-btn"></button>
+    </div>
   </header>
 
   <main class="popup-main">
-    <section aria-labelledby="sessions-heading" class="panel">
-      <div class="panel-head">
-        <h2 id="sessions-heading">Sessions</h2>
-        <button type="button" class="btn btn-ghost btn-sm" id="refresh-btn">Refresh</button>
-      </div>
-      <ul class="session-list" id="session-list">
-        <li class="session-row">Checking cookies…</li>
-      </ul>
-    </section>
-
-    <section aria-labelledby="active-tab-heading" class="panel">
-      <div class="panel-head">
-        <h2 id="active-tab-heading">Active Tab</h2>
-        <span class="status-pill" data-tone="muted" id="active-tab-pill">○ Standby</span>
+    <section aria-labelledby="active-tab-heading" class="hero-card" id="active-card" data-state="idle">
+      <div class="hero-top">
+        <p class="eyebrow" id="active-tab-heading">This tab</p>
+        <span class="status-pill" data-tone="muted" id="active-tab-pill">Not a social page</span>
       </div>
       <p class="active-tab-title" id="active-tab-info">Checking current tab…</p>
-      <div class="active-tab-actions">
-        <button type="button" class="btn btn-sm btn-primary" id="scan-tab-btn" disabled>Scan &amp; Open Panel</button>
+      <div class="hero-actions" id="hero-actions">
+        <button type="button" class="btn btn-primary btn-block" id="scan-tab-btn" hidden>Scan this page</button>
+        <div class="launch-grid" id="launch-grid" hidden></div>
       </div>
+      <form class="url-launch" id="url-form">
+        <label class="visually-hidden" for="url-input">Link or username to open and scan</label>
+        <input type="text" id="url-input" class="input" placeholder="Paste a link or @username" autocomplete="off" spellcheck="false">
+        <button type="submit" class="btn">Open</button>
+      </form>
+      <label class="switch" title="Scrolls the page to load more posts before collecting">
+        <input type="checkbox" id="deep-toggle">
+        <span>Deep scan (scroll for more)</span>
+      </label>
+    </section>
+
+    <section aria-labelledby="tools-heading">
+      <p class="eyebrow section-label" id="tools-heading">Account tools</p>
+      <div class="panel" id="tools-menu"></div>
+    </section>
+    <section aria-labelledby="sessions-heading">
+      <p class="eyebrow section-label" id="sessions-heading">Accounts</p>
+      <ul class="session-list" id="session-list">
+        <li class="session-row skeleton"></li>
+        <li class="session-row skeleton"></li>
+        <li class="session-row skeleton"></li>
+      </ul>
     </section>
   </main>
 
   <footer class="popup-footer">
-    <button type="button" class="btn btn-primary" id="open-sidepanel-btn">Side Panel</button>
+    <button type="button" class="btn" id="open-sidepanel-btn">Side panel</button>
     <button type="button" class="btn" id="open-dashboard-btn">Dashboard</button>
   </footer>
 

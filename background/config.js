@@ -13,10 +13,16 @@ export const STORAGE_KEYS = Object.freeze({
   LAST_SCAN: 'lastScanSnapshot',
   SCAN_HISTORY: 'scanHistory',
   PREFERENCES: 'preferences',
+  TOOL_PROTECTED: 'toolProtected',
+  TOOL_RUNS: 'toolRuns',
+  TOOL_DATA: 'toolData',
+  TOOL_SCHEDULES: 'toolSchedules',
 });
 
 export const DEFAULT_PREFERENCES = Object.freeze({
   defaultComposerPlatform: 'threads',
+  appearance: 'light',
+  deepScan: false,
 });
 
 export const DEFAULT_TEMPLATES = Object.freeze([
@@ -38,6 +44,8 @@ export const MESSAGE_TYPES = Object.freeze({
   GET_SESSION_STATUS: 'GET_SESSION_STATUS',
   GET_OPEN_SOCIAL_TABS: 'GET_OPEN_SOCIAL_TABS',
   SCAN_TAB: 'SCAN_TAB',
+  OPEN_AND_SCAN: 'OPEN_AND_SCAN',
+  FOCUS_TAB: 'FOCUS_TAB',
   OPEN_DASHBOARD: 'OPEN_DASHBOARD',
   DOWNLOAD_MEDIA: 'DOWNLOAD_MEDIA',
   INSPECT_URL_HEADERS: 'INSPECT_URL_HEADERS',

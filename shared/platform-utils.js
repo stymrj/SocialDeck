@@ -6,8 +6,16 @@ export const ALLOWED_MEDIA_HOST_SUFFIXES = Object.freeze([
   'facebook.com',
   'instagram.com',
   'threads.com',
+  'threads.net',
   'fbcdn.net',
   'cdninstagram.com',
+]);
+
+export const SOCIAL_TAB_PATTERNS = Object.freeze([
+  'https://*.facebook.com/*',
+  'https://*.instagram.com/*',
+  'https://*.threads.com/*',
+  'https://*.threads.net/*',
 ]);
 
 export const PLATFORM_META = Object.freeze({
@@ -37,7 +45,7 @@ export const PLATFORM_META = Object.freeze({
     shortLabel: 'TH',
     homeUrl: 'https://www.threads.com/',
     cookieUrl: 'https://www.threads.com/',
-    hostSuffixes: Object.freeze(['threads.com']),
+    hostSuffixes: Object.freeze(['threads.com', 'threads.net']),
     charLimit: 500,
     hashtagLimit: 10,
   }),
@@ -216,4 +224,30 @@ export function sanitizeFilename(name, fallback = 'asset') {
     .replace(/^-|-$/g, '')
     .slice(0, 80);
   return cleaned || fallback;
+}
+
+/**
+ * Turns "@name", "instagram.com/name" or a full link into an https URL.
+ * A bare @username opens on the platform passed alongside it (Instagram by default).
+ */
+export function normalizeSocialInput(raw, platform = 'instagram') {
+  const text = String(raw ?? '').trim();
+  if (!text) return '';
+  if (/^https?:\/\//i.test(text)) return text.replace(/^http:/i, 'https:');
+  if (/^@?[\w.]{1,40}$/.test(text)) {
+    const handle = text.replace(/^@/, '');
+    const home = (PLATFORM_META[platform] ?? PLATFORM_META.instagram).homeUrl;
+    return platform === 'threads' ? `${home}@${handle}` : `${home}${handle}`;
+  }
+  return `https://${text.replace(/^\/+/, '')}`;
+}
+
+/**
+ * Resolves user input (link, bare host or @username) to a supported social URL.
+ * @returns {{ url: string, platform: string } | null}
+ */
+export function resolveSocialTarget(raw, platform) {
+  const parsed = parseAllowedTargetUrl(normalizeSocialInput(raw, platform));
+  const detected = detectPlatformFromUrl(parsed?.href);
+  return parsed && detected ? { url: parsed.href, platform: detected } : null;
 }

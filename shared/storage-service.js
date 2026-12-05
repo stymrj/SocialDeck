@@ -64,6 +64,22 @@ export async function saveDraft({ title, platform, body }) {
   return { entry, drafts: next };
 }
 
+export async function updateDraft(id, { title, platform, body }) {
+  const drafts = await getDrafts();
+  const index = drafts.findIndex((draft) => draft.id === id);
+  if (index === -1) return saveDraft({ title, platform, body });
+  const entry = {
+    ...drafts[index],
+    title: String(title || 'Untitled Draft').slice(0, 120),
+    platform: platform || 'threads',
+    body: String(body || ''),
+    updatedAt: new Date().toISOString(),
+  };
+  const next = [entry, ...drafts.filter((draft) => draft.id !== id)];
+  await chrome.storage.local.set({ [STORAGE_KEYS.DRAFTS]: next });
+  return { entry, drafts: next };
+}
+
 export async function deleteDraft(id) {
   const drafts = await getDrafts();
   const next = drafts.filter((draft) => draft.id !== id);
@@ -89,6 +105,24 @@ export async function saveTemplate({ title, platform, body }) {
   return next;
 }
 
+export async function deleteTemplate(id) {
+  const templates = await getTemplates();
+  const next = templates.filter((tpl) => tpl.id !== id);
+  await chrome.storage.local.set({ [STORAGE_KEYS.TEMPLATES]: next });
+  return next;
+}
+
+export async function getPreferences() {
+  const data = await chrome.storage.local.get(STORAGE_KEYS.PREFERENCES);
+  return { ...DEFAULT_PREFERENCES, ...(data[STORAGE_KEYS.PREFERENCES] ?? {}) };
+}
+
+export async function setPreferences(patch) {
+  const next = { ...(await getPreferences()), ...patch };
+  await chrome.storage.local.set({ [STORAGE_KEYS.PREFERENCES]: next });
+  return next;
+}
+
 export async function getLastScanSnapshot() {
   const data = await chrome.storage.local.get(STORAGE_KEYS.LAST_SCAN);
   return data[STORAGE_KEYS.LAST_SCAN] ?? null;
@@ -104,12 +138,13 @@ export async function exportAllExtensionData() {
 }
 
 export async function clearAllExtensionData() {
+  const preferences = await getPreferences();
   await chrome.storage.local.clear();
   await chrome.storage.local.set({
     [STORAGE_KEYS.LIBRARY]: [],
     [STORAGE_KEYS.DRAFTS]: [],
     [STORAGE_KEYS.TEMPLATES]: DEFAULT_TEMPLATES,
-    [STORAGE_KEYS.PREFERENCES]: DEFAULT_PREFERENCES,
+    [STORAGE_KEYS.PREFERENCES]: preferences,
   });
 }
 

@@ -11,8 +11,8 @@ export async function getSessionStatuses() {
     readCookie('https://www.facebook.com', 'xs'),
     readCookie('https://www.instagram.com', 'ds_user_id'),
     readCookie('https://www.instagram.com', 'sessionid'),
-    readCookie('https://www.threads.com', 'ds_user_id'),
-    readCookie('https://www.threads.com', 'sessionid'),
+    readFirstCookie(['https://www.threads.com', 'https://www.threads.net'], 'ds_user_id'),
+    readFirstCookie(['https://www.threads.com', 'https://www.threads.net'], 'sessionid'),
   ]);
 
   return {
@@ -50,6 +50,14 @@ async function readCookie(url, name) {
   } catch {
     return null;
   }
+}
+
+async function readFirstCookie(urls, name) {
+  for (const url of urls) {
+    const value = await readCookie(url, name);
+    if (value) return value;
+  }
+  return null;
 }
 
 function maskId(rawId) {
